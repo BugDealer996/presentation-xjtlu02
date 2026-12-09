@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="五个本地优先的 AI 效率插件：省额度、净输入、留痕迹、快传输、防重复。" />
+  <title>AI TOOLKIT · 让每一次 AI 交互更轻</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- SVG 滤镜定义：液态玻璃的折射、扰动与镜面高光全部由 SVG 完成，不使用 CSS backdrop-filter -->
+  <svg class="svg-defs" aria-hidden="true" focusable="false">
+    <defs>
+      <filter id="liquid-glass" x="-35%" y="-35%" width="170%" height="170%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.0055 0.011" numOctaves="2" seed="8" result="noise">
+          <animate attributeName="baseFrequency" dur="16s" values="0.0055 0.011;0.008 0.007;0.0055 0.011" repeatCount="indefinite" />
+        </feTurbulence>
+        <feDisplacementMap in="SourceGraphic" in2="noise" scale="16" xChannelSelector="R" yChannelSelector="G" result="warp" />
+        <feGaussianBlur in="warp" stdDeviation="0.35" result="soft" />
+        <feSpecularLighting in="soft" surfaceScale="7" specularConstant="0.85" specularExponent="24" lighting-color="#ffffff" result="spec">
+          <fePointLight id="glass-light" x="180" y="80" z="180" />
+        </feSpecularLighting>
+        <feComposite in="spec" in2="soft" operator="in" result="specMask" />
+        <feBlend in="soft" in2="specMask" mode="screen" />
+      </filter>
+
+      <filter id="liquid-orb" x="-40%" y="-40%" width="180%" height="180%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.008" numOctaves="2" seed="3" result="n" />
+        <feDisplacementMap in="SourceGraphic" in2="n" scale="9" xChannelSelector="R" yChannelSelector="G" result="d" />
+        <feGaussianBlur in="SourceAlpha" stdDeviation="10" result="alphaBlur" />
+        <feSpecularLighting in="alphaBlur" surfaceScale="16" specularConstant="1.05" specularExponent="30" lighting-color="#ffffff" result="orbSpec">
+          <fePointLight id="orb-light" x="140" y="70" z="210" />
+        </feSpecularLighting>
+        <feComposite in="orbSpec" in2="d" operator="in" result="orbSpecMask" />
+        <feBlend in="d" in2="orbSpecMask" mode="screen" />
+      </filter>
+
+      <radialGradient id="orb-body" cx="32%" cy="26%" r="78%">
+        <stop offset="0%" stop-color="#ffffff" />
+        <stop offset="42%" stop-color="#f4f6fb" />
+        <stop offset="72%" stop-color="#dfe5f0" />
+        <stop offset="100%" stop-color="#c9d2e2" />
+      </radialGradient>
+      <radialGradient id="eye-fill" cx="36%" cy="30%" r="70%">
+        <stop offset="0%" stop-color="#ffffff" />
+        <stop offset="100%" stop-color="#dbe2ee" />
+      </radialGradient>
+    </defs>
+  </svg>
+
+  <canvas id="particles" aria-hidden="true"></canvas>
+  <div class="grain" aria-hidden="true"></div>
+
+  <div class="cursor-ring" aria-hidden="true"></div>
+  <div class="cursor-dot" aria-hidden="true"></div>
+
+  <div id="progress" aria-hidden="true"></div>
+
+  <header class="site-nav" id="top">
+    <a class="brand" href="#top" aria-label="AI TOOLKIT">
+      <span class="brand-mark"><i></i></span>
+      <span class="brand-text">AI TOOLKIT</span>
+    </a>
+    <nav class="nav-links" aria-label="Main navigation">
+      <a href="#overview" data-i18n="navOverview">概览</a>
+      <a href="#plugins" data-i18n="navPlugins">五个插件</a>
+      <a href="#flow" data-i18n="navFlow">工作流</a>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button id="lang-zh" type="button" class="active">中</button>
+        <span>/</span>
+        <button id="lang-en" type="button">EN</button>
+      </div>
+      <button class="present-btn" id="present-btn" type="button"><span data-i18n="navPresent">演示模式</span> <span class="key">P</span></button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero" id="overview">
+      <div class="hero-copy reveal">
+        <p class="eyebrow"><span class="eyebrow-dot"></span> <span data-i18n="heroEyebrow">BUGDEALER996 · LOCAL-FIRST AI TOOLS</span></p>
+        <h1 data-i18n="heroTitle" data-i18n-type="html">把 AI 用得<br /><em>更轻一点。</em></h1>
+        <p class="lede" data-i18n="heroLede" data-i18n-type="html">五个本地优先的 AI 效率插件。<br />省额度、净输入、留痕迹、快传输、防重复。</p>
+        <div class="hero-actions">
+          <a class="btn primary" href="#plugins"><span data-i18n="heroBtn1">进入演示</span> <span class="btn-arrow">↓</span></a>
+          <button class="btn ghost" id="ignite" type="button"><span data-i18n="heroBtn2">点一下试试</span> <span class="btn-spark">✦</span></button>
+        </div>
+        <p class="hero-hint"><span class="hint-line"></span> <span data-i18n="heroHint">滚动探索 · 点击卡片打开小窗口</span></p>
+      </div>
+
+      <div class="hero-visual reveal" id="hero-visual">
+        <div class="orb-wrap" aria-hidden="true">
+          <svg class="hero-orb" viewBox="0 0 420 420" role="img">
+            <circle cx="210" cy="210" r="158" fill="url(#orb-body)" filter="url(#liquid-orb)" />
+            <circle class="orb-inner" cx="210" cy="210" r="150" fill="none" stroke="rgba(255,255,255,.7)" stroke-width="2" />
+            <g class="eyes">
+              <g class="eye eye-l"><ellipse cx="164" cy="108" rx="19" ry="29" fill="url(#eye-fill)" /><circle class="pupil" cx="164" cy="112" r="6" /></g>
+              <g class="eye eye-r"><ellipse cx="256" cy="108" rx="19" ry="29" fill="url(#eye-fill)" /><circle class="pupil" cx="256" cy="112" r="6" /></g>
+            </g>
+          </svg>
+        </div>
+
+        <div class="hero-window glass" id="hero-window" tabindex="0" aria-label="Plugin preview">
+          <div class="win-bar">
+            <span class="traffic"><i></i><i></i><i></i></span>
+            <span class="win-url">toolkit.local / preview</span>
+            <span class="win-live">LIVE</span>
+          </div>
+          <div class="win-screen">
+            <div class="win-index" id="win-index">01 / 05</div>
+            <div class="win-icon" id="win-icon"></div>
+            <h2 id="win-title">AI Save Resources</h2>
+            <p id="win-desc">重复提问先拦一下，额度花在真正的问题上。</p>
+            <div class="win-tags" id="win-tags"></div>
+            <div class="win-open"><span data-i18n="winOpen">点击打开小窗口</span> <span>↗</span></div>
+          </div>
+          <div class="win-dots" id="win-dots" aria-hidden="true"></div>
+        </div>
+
+        <div class="float-chip chip-a" aria-hidden="true">LOCAL</div>
+        <div class="float-chip chip-b" aria-hidden="true">ZERO API</div>
+      </div>
+    </section>
+
+    <section class="section plugins" id="plugins">
+      <div class="section-head reveal">
+        <p class="eyebrow" data-i18n="pluginsEyebrow">01 — THE COLLECTION</p>
+        <h2 data-i18n="pluginsTitle" data-i18n-type="html">五个小工具，<br />解决五种真实的浪费。</h2>
+        <p class="section-sub" data-i18n="pluginsSub">每一个都只解决一件事，但都解决得干脆。</p>
+      </div>
+
+      <div class="card-grid">
+        <article class="tool-card glass reveal" data-index="0" tabindex="0" role="button" aria-label="AI Save Resources">
+          <div class="glass-surface" aria-hidden="true"></div>
+          <div class="card-top"><span class="card-no">01</span><span class="card-tag" data-i18n="cardTag1">省额度</span></div>
+          <div class="card-icon" data-icon="bolt"></div>
+          <h3>AI Save Resources</h3>
+          <p class="card-desc" data-i18n="cardDesc1">重复提问先拦一下。文本与文件相似度 ≥90% 自动确认，全部在本地判断。</p>
+          <div class="card-chips"><span data-i18n="c1a">零 API</span><span data-i18n="c1b">任意 AI 页</span><span data-i18n="c1c">文件比对</span></div>
+          <div class="card-foot"><span data-i18n="cardOpen">打开小窗口</span><span class="card-arrow">↗</span></div>
+        </article>
+
+        <article class="tool-card glass reveal" data-index="1" tabindex="0" role="button" aria-label="AI Tidy">
+          <div class="glass-surface" aria-hidden="true"></div>
+          <div class="card-top"><span class="card-no">02</span><span class="card-tag" data-i18n="cardTag2">省 Token</span></div>
+          <div class="card-icon" data-icon="sparkle"></div>
+          <h3>AI Tidy</h3>
+          <p class="card-desc" data-i18n="cardDesc2">粘贴即净化。隐形标签、零宽字符、多余空行在浏览器本地被悄悄剥掉。</p>
+          <div class="card-chips"><span data-i18n="c2a">纯文本优先</span><span data-i18n="c2b">各家适配</span><span data-i18n="c2c">不留原文</span></div>
+          <div class="card-foot"><span data-i18n="cardOpen">打开小窗口</span><span class="card-arrow">↗</span></div>
+        </article>
+
+        <article class="tool-card glass reveal" data-index="2" tabindex="0" role="button" aria-label="FetchXML">
+          <div class="glass-surface" aria-hidden="true"></div>
+          <div class="card-top"><span class="card-no">03</span><span class="card-tag" data-i18n="cardTag3">留痕迹</span></div>
+          <div class="card-icon" data-icon="code"></div>
+          <h3>FetchXML</h3>
+          <p class="card-desc" data-i18n="cardDesc3">把点击、输入、导航与对话自动写成干净 XML，侧边栏实时流动。</p>
+          <div class="card-chips"><span data-i18n="c3a">自动捕获</span><span data-i18n="c3b">敏感脱敏</span><span data-i18n="c3c">双语界面</span></div>
+          <div class="card-foot"><span data-i18n="cardOpen">打开小窗口</span><span class="card-arrow">↗</span></div>
+        </article>
+
+        <article class="tool-card glass reveal" data-index="3" tabindex="0" role="button" aria-label="Feed">
+          <div class="glass-surface" aria-hidden="true"></div>
+          <div class="card-top"><span class="card-no">04</span><span class="card-tag" data-i18n="cardTag4">快传输</span></div>
+          <div class="card-icon" data-icon="qr"></div>
+          <h3>Feed</h3>
+          <p class="card-desc" data-i18n="cardDesc4">扫码传文件，关页即消失。手机到电脑，单文件 1 GB，房间 10 分钟回收。</p>
+          <div class="card-chips"><span data-i18n="c4a">一次性码</span><span data-i18n="c4b">实时接收</span><span data-i18n="c4c">无需登录</span></div>
+          <div class="card-foot"><span data-i18n="cardOpen">打开小窗口</span><span class="card-arrow">↗</span></div>
+        </article>
+
+        <article class="tool-card glass reveal" data-index="4" tabindex="0" role="button" aria-label="DupGuard">
+          <div class="glass-surface" aria-hidden="true"></div>
+          <div class="card-top"><span class="card-no">05</span><span class="card-tag" data-i18n="cardTag5">防重复</span></div>
+          <div class="card-icon" data-icon="shield"></div>
+          <h3>DupGuard</h3>
+          <p class="card-desc" data-i18n="cardDesc5">同名同大小再下载先问一句。取消即阻止，继续才保存，不重新请求链接。</p>
+          <div class="card-chips"><span data-i18n="c5a">本地记录</span><span data-i18n="c5b">智能识别</span><span data-i18n="c5c">不损文件</span></div>
+          <div class="card-foot"><span data-i18n="cardOpen">打开小窗口</span><span class="card-arrow">↗</span></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="section flow" id="flow">
+      <div class="section-head reveal">
+        <p class="eyebrow" data-i18n="flowEyebrow">02 — ONE WORKFLOW</p>
+        <h2 data-i18n="flowTitle" data-i18n-type="html">从输入到输出，<br />每一步都更少损耗。</h2>
+      </div>
+      <div class="flow-track reveal">
+        <div class="flow-step"><span>01</span><strong data-i18n="f1t">输入前</strong><p data-i18n="f1d">AI Tidy 清掉粘贴里的隐形垃圾</p></div>
+        <div class="flow-step"><span>02</span><strong data-i18n="f2t">提问时</strong><p data-i18n="f2d">AI Save Resources 拦下重复提问</p></div>
+        <div class="flow-step"><span>03</span><strong data-i18n="f3t">过程中</strong><p data-i18n="f3d">FetchXML 把操作写成可回溯的 XML</p></div>
+        <div class="flow-step"><span>04</span><strong data-i18n="f4t">交付时</strong><p data-i18n="f4d">Feed 快传，DupGuard 防止重复下载</p></div>
+      </div>
+      <div class="metrics reveal">
+        <div><strong>05</strong><span data-i18n="m1">个插件</span></div>
+        <div><strong>00</strong><span data-i18n="m2">次云端请求</span></div>
+        <div><strong>100%</strong><span data-i18n="m3">本地判断</span></div>
+        <div><strong>01</strong><span data-i18n="m4">次点击打开</span></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-brand"><span class="brand-mark"><i></i></span> AI TOOLKIT</div>
+    <p data-i18n="footerDesc">为更聪明的 AI 工作流而做。</p>
+    <a href="https://github.com/BugDealer996" target="_blank" rel="noopener">BugDealer996 ↗</a>
+  </footer>
+
+  <!-- 悬浮浏览器小窗 -->
+  <div class="modal-shell" id="modal-shell" aria-hidden="true">
+    <div class="modal-backdrop" id="modal-backdrop"></div>
+    <div class="modal-window glass" id="modal-window" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="glass-surface" aria-hidden="true"></div>
+      <div class="modal-titlebar" id="modal-titlebar">
+        <span class="traffic"><i></i><i></i><i></i></span>
+        <span class="modal-url" id="modal-url">toolkit.local / tool</span>
+        <button class="modal-close" id="modal-close" type="button" aria-label="Close">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-left">
+          <div class="modal-icon" id="modal-icon"></div>
+          <div class="modal-no" id="modal-no">01 / 05</div>
+          <div class="modal-nav">
+            <button id="modal-prev" type="button" aria-label="Previous">←</button>
+            <span id="modal-dots"></span>
+            <button id="modal-next" type="button" aria-label="Next">→</button>
+          </div>
+        </div>
+        <div class="modal-right">
+          <p class="modal-tag" id="modal-tag"></p>
+          <h2 id="modal-title"></h2>
+          <p class="modal-desc" id="modal-desc"></p>
+          <div class="modal-features" id="modal-features"></div>
+          <a class="btn primary modal-go" id="modal-go" href="#" target="_blank" rel="noopener"><span data-i18n="modalGo">打开原站</span> <span class="btn-arrow">↗</span></a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="present-hud" id="present-hud" aria-hidden="true">
+    <span data-i18n="presentLabel">演示模式</span><span id="present-step">01 / 03</span><span data-i18n="presentHint">← → 切换 · P 退出</span>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
