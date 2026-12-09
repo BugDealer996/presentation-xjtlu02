@@ -573,6 +573,19 @@
     }
   }, { passive: true });
 
+  /* 刷新恢复滚动位置后，浏览器不会重新触发 scroll，需按当前 scrollY 直接
+     落位（不走 FLIP 飞入动画），否则 BugBot 会停留在错误的绝对位置而看不见。 */
+  (function initDockFromScroll() {
+    if (!orbWrap) return;
+    const y = window.scrollY || document.documentElement.scrollTop || 0;
+    const want = y > 260 ? 'true' : 'false';
+    orbWrap.dataset.docked = want;                 // 直接落位，不触发补间
+    const hv = $('#hero-visual');
+    if (hv) hv.style.perspective = want === 'true' ? 'none' : '';
+    const hero = $('#overview');
+    if (hero) hero.style.zIndex = want === 'true' ? '10' : '';
+  })();
+
   /* 状态机：头晕→甩头→苏醒→idle；太久不理→无聊组(含生气/困倦/关机) */
   setInterval(() => {
     if (!orbWrap) return;
@@ -1336,6 +1349,274 @@
     const target = document.getElementById(viewParam);
     if (target) requestAnimationFrame(() => target.scrollIntoView({ behavior: 'instant', block: 'start' }));
   }
+
+  /* ============================================================
+     BugBot 对话气泡 —— 只聊本站 5 个工具
+     API: Vercel serverless (DeepSeek)，Key 仅在服务端环境变量。
+     ============================================================ */
+  (function initBugBotChat() {
+    // 部署 Vercel 后，把下面这行替换成你的函数地址，例如：
+    //   const CHAT_API = 'https://bugbot-api.vercel.app/api/chat';
+    // 未替换前（占位符）会自动走本地知识兜底，对话依然可用，只是不走 DeepSeek。
+    const CHAT_API = '__CHAT_API_URL__';
+    const shell = $('#chat-shell');
+    const messagesEl = $('#chat-messages');
+    const statusEl = $('#chat-status');
+    const statusText = $('#chat-status-text');
+    const focusEl = $('#chat-focus');
+    const quickEl = $('#chat-quick');
+    const form = $('#chat-form');
+    const input = $('#chat-input');
+    const closeBtn = $('#chat-close');
+    if (!shell || !messagesEl) return;
+
+    let chatOpen = false;
+    let chatHistory = [];
+    let chatBusy = false;
+    let lastToolIndex = 0;   // 最近看过的卡片，作为无弹窗时的默认上下文
+
+    const WELCOME = {
+      zh: '嗨～我是 BugBot！我只认识这里 5 个小工具哦。想问哪个怎么用、怎么装？点一下下面的问题，或者直接打字问我呀～',
+      en: 'Hi~ I am BugBot! I only know the 5 little tools here. Want to know how to use or install one? Tap a question below or just type~'
+    };
+    const QUICK = {
+      zh: ['怎么用？', '怎么安装？', '有哪些功能？', '适合什么场景？'],
+      en: ['How to use?', 'How to install?', 'What features?', 'Best for what?']
+    };
+    const FOCUS_LABEL = {
+      zh: '正在聊：', en: 'Talking about: '
+    };
+    const THINK_TEXT = { zh: '让我想想…', en: 'Let me think…' };
+    const TYPE_TEXT  = { zh: '正在回答…', en: 'Replying…' };
+    const ERR_TEXT   = {
+      zh: '呜，我这边网络开小差了～不过我还是知道一点的：',
+      en: 'Oops, my connection hiccuped~ but I still know a bit:'
+    };
+
+    function currentPlugin() {
+      // 弹窗打开时优先当前卡片；否则用最近看过的卡片
+      return plugins[modalOpen ? activeIndex : lastToolIndex] || null;
+    }
+
+    function setTalkState(state) {
+      if (orbWrap) {
+        if (state) orbWrap.dataset.talk = state;
+        else delete orbWrap.dataset.talk;
+      }
+    }
+
+    function setStatus(state, text) {
+      if (state) { statusEl.classList.add('show'); statusText.textContent = text || ''; }
+      else { statusEl.classList.remove('show'); statusText.textContent = ''; }
+      setTalkState(state);
+    }
+
+    function addMsg(text, who) {
+      const el = document.createElement('div');
+      el.className = 'chat-msg ' + (who || 'bot');
+      el.textContent = text;
+      messagesEl.appendChild(el);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      return el;
+    }
+
+    function updateWelcome() {
+      const first = messagesEl.querySelector('#chat-welcome');
+      if (first) first.textContent = WELCOME[lang];
+      renderQuick();
+      updateFocus();
+    }
+
+    function updateFocus() {
+      const p = currentPlugin();
+      focusEl.textContent = p ? FOCUS_LABEL[lang] + p.name : '';
+    }
+
+    function renderQuick() {
+      quickEl.innerHTML = '';
+      QUICK[lang].forEach((q) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = q;
+        b.addEventListener('click', () => send(q));
+        quickEl.appendChild(b);
+      });
+    }
+
+    function openChat() {
+      // 阅读弹窗时允许打开对话（边看卡片边问）；只阻止强动画序列
+      if (orbWrap && /^(dizzy|shake|waking|celebrate)$/.test(orbWrap.dataset.mood)) return;
+      chatOpen = true;
+      shell.classList.add('open');
+      shell.setAttribute('aria-hidden', 'false');
+      updateWelcome();
+      playExpression('curious', 2200);
+      setTimeout(() => { if (chatOpen) input.focus(); }, 260);
+    }
+
+    function closeChat() {
+      chatOpen = false;
+      shell.classList.remove('open');
+      shell.setAttribute('aria-hidden', 'true');
+      setStatus(null);
+      // 若弹窗仍开着，恢复阅读表情；否则回到开心
+      if (modalOpen) { setMood('reading'); playExpression('reading', 2400); }
+      else { setMood('happy'); playExpression('happy', 1200); }
+    }
+
+    /* 本地兜底：API 不可用时，基于 plugins 知识给出细致回答 */
+    function localAnswer(question, plugin) {
+      const q = question.toLowerCase();
+      const zh = lang !== 'en';
+      // 优先从问题里识别工具名（如"Feed 怎么传文件"），否则用传入的上下文
+      let p = null;
+      for (const candidate of plugins) {
+        const aliases = [candidate.name.toLowerCase(), candidate.id];
+        if (aliases.some((a) => a && q.indexOf(a) !== -1)) { p = candidate; break; }
+      }
+      if (!p) {
+        // 中文标签/关键词识别
+        const kw = {
+          '省额度': 0, '重复': 0, 'save resources': 0,
+          '省token': 1, '清理': 1, '粘贴': 1, 'tidy': 1,
+          '留痕迹': 2, 'xml': 2, 'fetchxml': 2,
+          '快传输': 3, '扫码': 3, '传文件': 3, 'feed': 3,
+          '防重复': 4, '下载': 4, 'dupguard': 4
+        };
+        for (const k of Object.keys(kw)) {
+          if (q.indexOf(k) !== -1) { p = plugins[kw[k]]; break; }
+        }
+      }
+      p = p || plugin || plugins[lastToolIndex];
+      if (!p) return zh ? WELCOME.zh : WELCOME.en;
+      const L = p.en || {};
+      const howto = L.howto || p.howto || [];
+      const features = L.features || p.features || [];
+      const isInstall = /install|安装|怎么装|下载|启用|商店/.test(q);
+      const isHow = /how|怎么|如何使用|怎么用|用法|步骤|使用/.test(q);
+      const isFeature = /feature|功能|能做什么|有哪些|特性/.test(q);
+      const isScene = /scene|场景|适合|什么时候|用于/.test(q);
+      if (isInstall) {
+        const head = zh ? `安装 ${p.name} 很简单：` : `Installing ${p.name} is simple:`;
+        return head + '\n' + (zh
+          ? '1. 在浏览器扩展商店搜索 ' + p.name + '，或在官网 ' + p.url + ' 找到入口。\n2. 点“添加/安装”并确认启用。\n3. 装好后无需额外设置，打开对应网页即可使用。'
+          : '1. Search ' + p.name + ' in your browser extension store, or visit ' + p.url + '.\n2. Click Add/Install and confirm.\n3. No extra setup needed — just open the relevant page.');
+      }
+      if (isFeature) {
+        return (zh ? `${p.name} 主要功能有：\n` : `Key features of ${p.name}:\n`) + features.map((f, i) => (zh ? '' : '') + (i + 1) + '. ' + f).join('\n');
+      }
+      if (isScene) {
+        const tag = L.tag || p.tag;
+        return zh ? `${p.name}（${tag}）适合：${(L.tagline || p.tagline)}\n${L.desc || p.desc}` : `${p.name} (${tag}): ${L.tagline || p.tagline}\n${L.desc || p.desc}`;
+      }
+      if (isHow || true) {
+        return (zh ? `当然～${p.name} 这样用：\n` : `Sure~ Use ${p.name} like this:\n`) + howto.map((h, i) => (i + 1) + '. ' + h).join('\n');
+      }
+    }
+
+    /* 打字机效果：逐字显示，模拟 streaming 输出 */
+    function typeOut(el, text, done) {
+      const chunks = Array.from(text);
+      let i = 0;
+      const speed = reduced ? 0 : 16;
+      function step() {
+        if (!chatOpen) { el.textContent = text; done && done(); return; }
+        i += 1;
+        el.textContent = chunks.slice(0, i).join('');
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+        if (i < chunks.length) setTimeout(step, speed);
+        else done && done();
+      }
+      step();
+    }
+
+    async function send(question) {
+      const q = String(question || '').trim();
+      if (!q || chatBusy) return;
+      chatBusy = true;
+      input.value = '';
+      addMsg(q, 'user');
+      chatHistory.push({ role: 'user', content: q });
+
+      // thinking：三个点 + thinking 表情
+      setStatus('thinking', THINK_TEXT[lang]);
+      playExpression('thinking', 6000);
+
+      const plugin = currentPlugin();
+      const payload = {
+        message: q,
+        lang: lang,
+        focus: plugin ? plugin.name : '',
+        history: chatHistory.slice(-7, -1)
+      };
+
+      let reply = null;
+      const apiReady = CHAT_API && CHAT_API.indexOf('__CHAT') === -1;
+      if (!apiReady) {
+        // 本地兜底也留一点思考时间，让 thinking 动画能被看见
+        await new Promise((r) => setTimeout(r, 700 + Math.random() * 500));
+      }
+      if (apiReady) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 28000);
+          const resp = await fetch(CHAT_API, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+            signal: controller.signal
+          });
+          clearTimeout(timer);
+          if (resp.ok) {
+            const data = await resp.json();
+            if (data && data.reply) reply = data.reply;
+          }
+        } catch (_) { /* 落到兜底 */ }
+      }
+
+      const failed = !reply;
+      // API 未配置时用纯净的本地知识回答（不加网络错误提示，体验更自然）；
+      // API 已配置但失败时才提示网络开小差。
+      if (failed) reply = (apiReady ? ERR_TEXT[lang] + '\n' : '') + localAnswer(q, plugin);
+
+      // streaming：逐字输出 + streaming 表情
+      setStatus('streaming', TYPE_TEXT[lang]);
+      playExpression('streaming', Math.max(3000, reply.length * 45));
+      const botMsg = addMsg('', 'bot');
+      typeOut(botMsg, reply, () => {
+        setStatus(null);
+        chatBusy = false;
+        chatHistory.push({ role: 'assistant', content: reply });
+        playExpression(currentPlugin() ? 'reading' : 'idle', 2200);
+        input.focus();
+      });
+    }
+
+    // 打开对话：点击 BugBot（orb-wrap 所在 hero-visual），不与已有点击彩蛋冲突
+    const heroVisual = $('#hero-visual');
+    if (heroVisual) {
+      heroVisual.addEventListener('click', (e) => {
+        // 只在一级点击 orb 区域时打开，避免点到浮层装饰
+        if (e.target.closest('.float-chip')) return;
+        if (chatOpen) return;
+        openChat();
+      });
+    }
+    closeBtn && closeBtn.addEventListener('click', closeChat);
+    shell.addEventListener('click', (e) => { if (e.target === shell) closeChat(); });
+    form.addEventListener('submit', (e) => { e.preventDefault(); send(input.value); });
+
+    // 记住最近查看的卡片（供无弹窗时的上下文）
+    $$('.tool-card').forEach((card) => {
+      card.addEventListener('click', () => { lastToolIndex = Number(card.dataset.index) || 0; });
+    });
+
+    // 语言切换时更新欢迎语/快捷问题
+    $$('#lang-zh, #lang-en').forEach((b) => b.addEventListener('click', () => setTimeout(updateWelcome, 0)));
+
+    // 暴露给调试
+    window.__bugbotChat = { open: openChat, close: closeChat, send, isOpen: () => chatOpen };
+  })();
 
   /* ---------- reduce motion fallback ---------- */
   if (reduced) {

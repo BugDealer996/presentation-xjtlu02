@@ -6,7 +6,7 @@
   <meta name="description" content="五个本地优先的 AI 效率插件：省额度、净输入、留痕迹、快传输、防重复。" />
   <title>AI TOOLKIT · 让每一次 AI 交互更轻</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="styles.css?v=18" />
+  <link rel="stylesheet" href="styles.css?v=22" />
 </head>
 <body>
   <!-- SVG 滤镜定义：液态玻璃的折射、扰动与镜面高光全部由 SVG 完成，不使用 CSS backdrop-filter -->
@@ -279,6 +279,31 @@
     <span data-i18n="presentLabel">演示模式</span><span id="present-step">01 / 03</span><span data-i18n="presentHint">← → 切换 · P 退出</span>
   </div>
 
-  <script src="app.js?v=19"></script>
+  <!-- BugBot 对话气泡：点击 BugBot 打开，只聊本站 5 个工具 -->
+  <div class="chat-shell" id="chat-shell" aria-hidden="true">
+    <div class="chat-window glass" id="chat-window" role="dialog" aria-label="BugBot chat">
+      <div class="glass-surface" aria-hidden="true"></div>
+      <div class="chat-titlebar">
+        <span class="chat-bot-dot" aria-hidden="true"></span>
+        <span class="chat-title">BugBot</span>
+        <span class="chat-focus" id="chat-focus"></span>
+        <button class="chat-close" id="chat-close" type="button" aria-label="Close">×</button>
+      </div>
+      <div class="chat-messages" id="chat-messages">
+        <div class="chat-msg bot" id="chat-welcome"></div>
+      </div>
+      <div class="chat-status" id="chat-status" aria-live="polite">
+        <span class="chat-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span id="chat-status-text"></span>
+      </div>
+      <div class="chat-quick" id="chat-quick"></div>
+      <form class="chat-input-row" id="chat-form">
+        <input id="chat-input" type="text" autocomplete="off" maxlength="500" />
+        <button type="submit" id="chat-send" aria-label="Send">↑</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js?v=22"></script>
 </body>
 </html>

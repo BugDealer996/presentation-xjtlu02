@@ -271,6 +271,10 @@ body.cursor-ready .cursor-dot { opacity: 1; }
 
 .reveal { opacity: 0; transform: translateY(34px); transition: opacity 0.9s var(--ease-out), transform 1s var(--ease-out); }
 .reveal.in { opacity: 1; transform: none; }
+/* hero-visual 里住着常驻的 BugBot：刷新恢复滚动位置后若它还在视口外，
+   IntersectionObserver 不会加 in，opacity:0 会连带把 fixed 停靠的 BugBot 一起隐藏。
+   所以 hero-visual 自身不参与 reveal 淡入，始终可见；只对内部文案做入场。 */
+.hero-visual.reveal { opacity: 1; transform: none; transition: none; }
 
 /* ---------- hero ---------- */
 
@@ -754,6 +758,136 @@ html[lang="en"] .flow-step p { font-size: 11.5px; }
 
 @media (hover: none) {
   .cursor-ring, .cursor-dot { display: none; }
+}
+
+/* ============ BugBot 对话气泡 ============ */
+.chat-shell {
+  position: fixed;
+  z-index: 260;
+  right: clamp(14px, 2vw, 32px);
+  bottom: clamp(200px, 25vh, 300px);
+  width: min(92vw, 372px);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(14px) scale(0.96);
+  transform-origin: bottom right;
+  transition: opacity 0.32s var(--ease-out), transform 0.4s var(--ease-out);
+}
+.chat-shell.open { opacity: 1; transform: none; pointer-events: auto; }
+.chat-window {
+  position: relative;
+  border-radius: 20px;
+  border: 1px solid var(--line-2);
+  background: rgba(255, 255, 255, 0.86);
+  box-shadow: var(--shadow-lift);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-height: min(70vh, 540px);
+}
+.chat-titlebar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(246, 248, 252, 0.7);
+}
+.chat-bot-dot {
+  width: 12px; height: 12px; border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #6b7cff, #3546b8 70%);
+  box-shadow: inset 0 1px 2px rgba(255,255,255,.6);
+  flex: 0 0 auto;
+}
+.chat-title { font-size: 13px; font-weight: 650; letter-spacing: .01em; }
+.chat-focus {
+  font-size: 11px; color: var(--accent);
+  background: var(--accent-soft);
+  padding: 3px 8px; border-radius: 20px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  max-width: 150px;
+}
+.chat-focus:empty { display: none; }
+.chat-close {
+  margin-left: auto; border: 0; background: transparent;
+  color: var(--muted); font-size: 20px; line-height: 1;
+  width: 24px; height: 24px; border-radius: 8px; cursor: pointer;
+  transition: background .2s, color .2s;
+}
+.chat-close:hover { background: var(--mist); color: var(--ink); }
+.chat-messages {
+  flex: 1 1 auto; overflow-y: auto;
+  padding: 14px; display: flex; flex-direction: column; gap: 10px;
+  min-height: 120px;
+  scrollbar-width: thin;
+}
+.chat-msg {
+  max-width: 86%; padding: 9px 12px; border-radius: 14px;
+  font-size: 12.5px; line-height: 1.62; color: var(--ink-2);
+  white-space: pre-wrap; word-break: break-word;
+}
+.chat-msg.user {
+  align-self: flex-end;
+  background: var(--ink); color: #fff;
+  border-bottom-right-radius: 5px;
+}
+.chat-msg.bot {
+  align-self: flex-start;
+  background: var(--mist);
+  border: 1px solid var(--line);
+  border-bottom-left-radius: 5px;
+}
+.chat-msg.bot strong { color: var(--ink); }
+.chat-status {
+  display: none; align-items: center; gap: 8px;
+  padding: 0 14px 8px; font-size: 11.5px; color: var(--muted);
+}
+.chat-status.show { display: flex; }
+.chat-dots { display: inline-flex; gap: 3px; }
+.chat-dots i {
+  width: 5px; height: 5px; border-radius: 50%; background: var(--accent);
+  animation: chatDot 1.05s infinite ease-in-out;
+}
+.chat-dots i:nth-child(2) { animation-delay: .16s; }
+.chat-dots i:nth-child(3) { animation-delay: .32s; }
+@keyframes chatDot { 0%,60%,100% { opacity: .25; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
+.chat-quick {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  padding: 0 14px 10px;
+}
+.chat-quick button {
+  border: 1px solid var(--line-2); background: rgba(255,255,255,.7);
+  color: var(--ink-2); font-size: 11px;
+  padding: 5px 10px; border-radius: 20px; cursor: pointer;
+  transition: background .2s, border-color .2s, color .2s;
+}
+.chat-quick button:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.chat-input-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 12px; border-top: 1px solid var(--line);
+  background: rgba(255,255,255,.6);
+}
+.chat-input-row input {
+  flex: 1 1 auto; min-width: 0;
+  border: 1px solid var(--line-2); border-radius: 12px;
+  padding: 9px 12px; font-size: 12.5px; color: var(--ink);
+  background: #fff; outline: none;
+  transition: border-color .2s, box-shadow .2s;
+}
+.chat-input-row input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(91,108,255,.12); }
+.chat-input-row button {
+  flex: 0 0 auto; width: 34px; height: 34px; border-radius: 11px;
+  border: 0; background: var(--ink); color: #fff;
+  font-size: 17px; cursor: pointer;
+  transition: transform .2s, background .2s;
+}
+.chat-input-row button:hover { background: var(--accent); transform: translateY(-1px); }
+.chat-input-row button:disabled { opacity: .45; cursor: default; transform: none; }
+/* BugBot 说话时的两个动画状态：thinking（三个点）/ streaming（输出中） */
+.orb-wrap[data-talk="thinking"] .pupil-white { opacity: .35; }
+.orb-wrap[data-talk="streaming"] .pupil-white { opacity: 1; }
+@media (max-width: 640px) {
+  .chat-shell { right: 12px; bottom: 140px; width: calc(100vw - 24px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
