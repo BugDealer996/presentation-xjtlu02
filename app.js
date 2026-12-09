@@ -253,13 +253,14 @@
     const speed = dist / dt;
     pointerSpeed = lerp(pointerSpeed, speed, 0.4);
 
-    // 只有持续高速旋转才「充电」，停下就缓慢放电——绝不会无缘无故出星星
-    const inDizzyCycle = orbWrap && /^(dizzy|waking)$/.test(orbWrap.dataset.mood);
-    if (speed > 1.5 && !inDizzyCycle) {
+    // 持续移动才「充电」、停下就放电：必须累计满 5 秒才头晕，绝不瞬间触发。
+    // 阈值放低到正常鼠标移动速度，让「像录屏那样连续晃 5 秒」即可触发。
+    const inDizzyCycle = orbWrap && /^(dizzy|shake|waking)$/.test(orbWrap.dataset.mood);
+    if (speed > 0.18 && !inDizzyCycle) {
       spinCharge = Math.min(SPIN_MS, spinCharge + dt);
       if (spinCharge >= SPIN_MS) enterDizzy(now);
     } else if (!inDizzyCycle) {
-      spinCharge = Math.max(0, spinCharge - dt * 0.8);
+      spinCharge = Math.max(0, spinCharge - dt * 1.2);
     }
     markInteraction();
     lastPointer = { x: e.clientX, y: e.clientY, t: now };
@@ -301,14 +302,16 @@
     pupil: $('#pupil-l'),
     ball: $('#eyeball-l'),
     rim: $('#eye-rim-l'),
-    clip: $('#eye-clip-ell-l')
+    clip: $('#eye-clip-ell-l'),
+    white: $('#pupil-white-l')
   };
   const eR = {
     look: $('.eye-r .eye-look'),
     pupil: $('#pupil-r'),
     ball: $('#eyeball-r'),
     rim: $('#eye-rim-r'),
-    clip: $('#eye-clip-ell-r')
+    clip: $('#eye-clip-ell-r'),
+    white: $('#pupil-white-r')
   };
 
   const OPEN_RY = 38;                       // 完全睁眼时眼白半高
@@ -985,6 +988,11 @@
       eL.ball.setAttribute('ry', ryL.toFixed(2));
       eL.rim.setAttribute('ry', ryL.toFixed(2));
       eL.clip.setAttribute('ry', ryL.toFixed(2));
+      // 白瞳随开合联动：闭眼时收成细线，不再被硬裁出奇怪的白点
+      const whL = Math.max(1.5, 30 * Math.min(ol, 1.25));
+      const whR = Math.max(1.5, 30 * Math.min(orr, 1.25));
+      if (eL.white) { eL.white.setAttribute('height', whL.toFixed(2)); eL.white.setAttribute('y', (170 - whL / 2).toFixed(2)); }
+      if (eR.white) { eR.white.setAttribute('height', whR.toFixed(2)); eR.white.setAttribute('y', (170 - whR / 2).toFixed(2)); }
       eR.ball.setAttribute('ry', ryR.toFixed(2));
       eR.rim.setAttribute('ry', ryR.toFixed(2));
       eR.clip.setAttribute('ry', ryR.toFixed(2));

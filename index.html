@@ -6,7 +6,7 @@
   <meta name="description" content="五个本地优先的 AI 效率插件：省额度、净输入、留痕迹、快传输、防重复。" />
   <title>AI TOOLKIT · 让每一次 AI 交互更轻</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="styles.css?v=13" />
+  <link rel="stylesheet" href="styles.css?v=14" />
 </head>
 <body>
   <!-- SVG 滤镜定义：液态玻璃的折射、扰动与镜面高光全部由 SVG 完成，不使用 CSS backdrop-filter -->
@@ -103,7 +103,7 @@
                   <ellipse class="eyeball" id="eyeball-l" cx="158" cy="170" rx="30" ry="38" fill="url(#eye-fill)" />
                   <g clip-path="url(#eye-clip-l)">
                     <g class="pupil-group" id="pupil-l">
-                      <rect class="pupil-white" x="148" y="150" width="20" height="40" rx="10" />
+                      <rect class="pupil-white" id="pupil-white-l" x="151" y="155" width="14" height="30" rx="7" />
                     </g>
                   </g>
                   <ellipse class="eye-rim" id="eye-rim-l" cx="158" cy="170" rx="30" ry="38" />
@@ -114,7 +114,7 @@
                   <ellipse class="eyeball" id="eyeball-r" cx="262" cy="170" rx="30" ry="38" fill="url(#eye-fill)" />
                   <g clip-path="url(#eye-clip-r)">
                     <g class="pupil-group" id="pupil-r">
-                      <rect class="pupil-white" x="252" y="150" width="20" height="40" rx="10" />
+                      <rect class="pupil-white" id="pupil-white-r" x="255" y="155" width="14" height="30" rx="7" />
                     </g>
                   </g>
                   <ellipse class="eye-rim" id="eye-rim-r" cx="262" cy="170" rx="30" ry="38" />
@@ -279,6 +279,6 @@
     <span data-i18n="presentLabel">演示模式</span><span id="present-step">01 / 03</span><span data-i18n="presentHint">← → 切换 · P 退出</span>
   </div>
 
-  <script src="app.js?v=13"></script>
+  <script src="app.js?v=14"></script>
 </body>
 </html>
