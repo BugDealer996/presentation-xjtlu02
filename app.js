@@ -283,11 +283,13 @@
     shade.addColorStop(1, 'rgba(120,140,180,0.20)');
     ctx3d.fillStyle = shade; ctx3d.fillRect(cx - R, cy - R, R * 2, R * 2);
 
-    // 3) 眼睛：球面贴图，两只眼在经度 ±18°（左 -18 / 右 +18），纬度略高于中心
-    const lat = -0.10;                       // 眼睛中心偏上一点点
+    // 3) 眼睛：GrokBot celebrate 的「向上弯笑眼」——实心拱形，中间高两边低，
+    //    底部中间带一个向上的凹口；作为球面贴图，两只眼在经度 ±0.32，
+    //    随球转到侧面自然收窄、背面(z<=0)被球遮挡。眯眼笑时瞳孔收没 → 不画白瞳。
+    const lat = -0.20;                       // 眼睛中心偏上（贴近原 SVG cy=170 的位置）
     const lon0 = [ -0.32, 0.32 ];            // 左右眼基础经度（弧度）
-    const eyeRyBase = R * 0.246;             // 眼睛竖向半径（对应 ry=38/158≈0.24）
-    const eyeRxBase = R * 0.190;             // 眼睛横向半径（rx=30/158≈0.19）
+    const eyeRxBase = R * 0.150;             // 笑眼横半径（更接近参考图的饱满比例）
+    const eyeRyBase = R * 0.190;             // 笑眼纵半径（拱高）
     const eyeY = cy + R * Math.sin(lat);
     for (let i = 0; i < 2; i++) {
       const lon = lon0[i] + theta;
@@ -297,25 +299,24 @@
       // 球面点到屏幕：x = cx + R·cos(lat)·sin(lon)
       const ex = cx + R * Math.cos(lat) * sinLon;
       // 靠近边缘时眼睛横向收窄（球面压缩），纵向略收缩模拟透视
-      const rx = Math.max(1.2, eyeRxBase * Math.abs(cosLon));
-      const ry = eyeRyBase * (0.72 + 0.28 * z);
-      // 黑眼渐变
-      const eg = ctx3d.createRadialGradient(
-        ex - rx * 0.28, eyeY - ry * 0.34, rx * 0.1,
-        ex, eyeY, ry * 1.05
-      );
-      eg.addColorStop(0, '#333d52');
+      const rx = Math.max(1.0, eyeRxBase * Math.abs(cosLon));
+      const ry = eyeRyBase * (0.76 + 0.24 * z);
+      // 黑眼渐变（保持 BugBot 黑眼设定；眯眼笑时瞳孔消失）
+      const eg = ctx3d.createLinearGradient(ex, eyeY - ry * 1.2, ex, eyeY + ry * 0.2);
+      eg.addColorStop(0, '#2b3449');
       eg.addColorStop(0.55, '#171e2d');
       eg.addColorStop(1, '#090d16');
       ctx3d.beginPath();
-      ctx3d.ellipse(ex, eyeY, rx, ry, 0, 0, Math.PI * 2);
+      // 左脚 → 左半拱 → 顶 → 右半拱 → 右脚（圆润饱满的 ∩）
+      ctx3d.moveTo(ex - rx, eyeY + ry * 0.16);
+      ctx3d.bezierCurveTo(ex - rx * 1.00, eyeY - ry * 1.00, ex - rx * 0.46, eyeY - ry * 1.20, ex, eyeY - ry * 1.20);
+      ctx3d.bezierCurveTo(ex + rx * 0.46, eyeY - ry * 1.20, ex + rx * 1.00, eyeY - ry * 1.00, ex + rx, eyeY + ry * 0.16);
+      // 右脚 → 底部凹口（浅凹，向上弯）→ 左脚
+      ctx3d.bezierCurveTo(ex + rx * 0.66, eyeY + ry * 0.44, ex + rx * 0.44, eyeY + ry * 0.30, ex + rx * 0.24, eyeY + ry * 0.00);
+      ctx3d.bezierCurveTo(ex + rx * 0.11, eyeY - ry * 0.18, ex - rx * 0.11, eyeY - ry * 0.18, ex - rx * 0.24, eyeY + ry * 0.00);
+      ctx3d.bezierCurveTo(ex - rx * 0.44, eyeY + ry * 0.30, ex - rx * 0.66, eyeY + ry * 0.44, ex - rx, eyeY + ry * 0.16);
+      ctx3d.closePath();
       ctx3d.fillStyle = eg; ctx3d.fill();
-      // 白色竖瞳：随眼睛一起收窄
-      const prx = Math.max(0.8, R * 0.033 * Math.abs(cosLon));
-      const pry = R * 0.095 * (0.72 + 0.28 * z);
-      ctx3d.beginPath();
-      ctx3d.ellipse(ex, eyeY + ry * 0.04, prx, pry, 0, 0, Math.PI * 2);
-      ctx3d.fillStyle = '#ffffff'; ctx3d.fill();
     }
     ctx3d.restore();
 
