@@ -988,11 +988,7 @@
       eL.ball.setAttribute('ry', ryL.toFixed(2));
       eL.rim.setAttribute('ry', ryL.toFixed(2));
       eL.clip.setAttribute('ry', ryL.toFixed(2));
-      // 白瞳随开合联动：闭眼时收成细线，不再被硬裁出奇怪的白点
-      const whL = Math.max(1.5, 30 * Math.min(ol, 1.25));
-      const whR = Math.max(1.5, 30 * Math.min(orr, 1.25));
-      if (eL.white) { eL.white.setAttribute('height', whL.toFixed(2)); eL.white.setAttribute('y', (170 - whL / 2).toFixed(2)); }
-      if (eR.white) { eR.white.setAttribute('height', whR.toFixed(2)); eR.white.setAttribute('y', (170 - whR / 2).toFixed(2)); }
+      // 白瞳保持固定大小，只由 clipPath 裁切，绝不跟着眼睛缩小
       eR.ball.setAttribute('ry', ryR.toFixed(2));
       eR.rim.setAttribute('ry', ryR.toFixed(2));
       eR.clip.setAttribute('ry', ryR.toFixed(2));
