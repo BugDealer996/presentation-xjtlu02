@@ -221,8 +221,8 @@
 
   let lastPointer = { x: pointer.x, y: pointer.y, t: performance.now() };
   let pointerSpeed = 0;
-  let spinCharge = 0;                 // 累计高速旋转时长 (ms)
-  const SPIN_MS = 5000;               // 必须持续旋转 5 秒才头晕
+  let spinCharge = 0;                 // 累计移动/旋转时长 (ms)
+  const SPIN_MS = 2000;               // 持续移动/旋转 2 秒即头晕（更易触发）
   let dizzyUntil = 0;                 // 头晕结束时刻
   let shakeUntil = 0;                 // 甩头结束时刻
   let wakingUntil = 0;                // 苏醒结束时刻
@@ -253,14 +253,14 @@
     const speed = dist / dt;
     pointerSpeed = lerp(pointerSpeed, speed, 0.4);
 
-    // 持续移动才「充电」、停下就放电：必须累计满 5 秒才头晕，绝不瞬间触发。
-    // 阈值放低到正常鼠标移动速度，让「像录屏那样连续晃 5 秒」即可触发。
+    // 持续移动/画圈才「充电」，停下才缓慢放电；累计满 2 秒即头晕。
+    // 阈值放得很低、放电很慢，确保在右下角小 BugBot 上快速晃/画圈也能触发。
     const inDizzyCycle = orbWrap && /^(dizzy|shake|waking)$/.test(orbWrap.dataset.mood);
-    if (speed > 0.18 && !inDizzyCycle) {
+    if (dist > 1.2 && !inDizzyCycle) {
       spinCharge = Math.min(SPIN_MS, spinCharge + dt);
       if (spinCharge >= SPIN_MS) enterDizzy(now);
     } else if (!inDizzyCycle) {
-      spinCharge = Math.max(0, spinCharge - dt * 1.2);
+      spinCharge = Math.max(0, spinCharge - dt * 0.35);   // 停下慢慢消退
     }
     markInteraction();
     lastPointer = { x: e.clientX, y: e.clientY, t: now };
@@ -470,21 +470,33 @@
       scene = 'idle';
     }
   });
+  /* FLIP 补间：dock 切换（fixed↔absolute）时让 BugBot 平滑「收回/飞出」而非瞬跳 */
+  const dockAnim = { active: false, t0: 0, dx: 0, dy: 0, ds: 1, dur: 720 };
+  function setDock(next) {
+    if (!orbWrap || orbWrap.dataset.docked === next) return;
+    const first = orbWrap.getBoundingClientRect();
+    orbWrap.dataset.docked = next;
+    const hv = $('#hero-visual');
+    if (hv) hv.style.perspective = next === 'true' ? 'none' : '';
+    // hero 是层叠上下文(z-index:2)，停靠时提升它让 BugBot 浮在卡片之上
+    const hero = $('#overview');
+    if (hero) hero.style.zIndex = next === 'true' ? '10' : '';
+    const last = orbWrap.getBoundingClientRect();
+    // 位置与尺寸差值：让新状态从旧状态的位置/大小「长出来」
+    dockAnim.dx = first.left - last.left;
+    dockAnim.dy = first.top - last.top;
+    dockAnim.ds = last.width ? first.width / last.width : 1;
+    dockAnim.t0 = performance.now();
+    dockAnim.active = true;
+  }
+
   window.addEventListener('scroll', () => {
     lastInteraction = performance.now();
     if (orbWrap && orbWrap.dataset.mood === 'bored') { setMood('happy'); playExpression('surprised', 2000); }
-    // scroll down -> BugBot shrinks and docks on the right side
+    // scroll down -> BugBot shrinks and docks on the bottom-right
     if (orbWrap) {
       const y = window.scrollY || document.documentElement.scrollTop || 0;
-      const shouldDock = y > 260;
-      const next = shouldDock ? 'true' : 'false';
-      if (orbWrap.dataset.docked !== next) {
-        orbWrap.dataset.docked = next;
-        // perspective on an ancestor makes position:fixed relative to it,
-        // so disable it while the orb is docked to keep it pinned to viewport
-        const hv = $('#hero-visual');
-        if (hv) hv.style.perspective = shouldDock ? 'none' : '';
-      }
+      setDock(y > 260 ? 'true' : 'false');
     }
   }, { passive: true });
 
@@ -685,9 +697,10 @@
     playExpression('reading', 2400);
     startReadingBlink();
     // 阅读时缩小停靠到右下角，浮在弹窗之上但不挡正文
-    const hv = $('#hero-visual');
-    if (hv) hv.style.perspective = 'none';
-    if (orbWrap) orbWrap.dataset.docked = 'true';
+    setDock('true');
+    // 弹窗(z=120)时把 hero 提到其上层，让停靠的 BugBot 真正浮在弹窗之上
+    const heroEl = $('#overview');
+    if (heroEl) heroEl.style.zIndex = '130';
   }
 
   function closeModal() {
@@ -701,11 +714,11 @@
     scene = 'idle';
     playExpression('waking', WAKING_MS);   // 合上弹窗：苏醒一下回到 idle
     stopReadingBlink();
-    // 恢复 hero-visual 的 perspective 与 dock 状态（未滚动时才还原）
-    const hv = $('#hero-visual');
+    // 恢复 dock 状态（未滚动时才收回，带补间）
     const scrolled = (window.scrollY || document.documentElement.scrollTop || 0) > 260;
-    if (orbWrap) orbWrap.dataset.docked = scrolled ? 'true' : 'false';
-    if (hv && !scrolled) hv.style.perspective = '';
+    setDock(scrolled ? 'true' : 'false');
+    const heroEl = $('#overview');
+    if (heroEl) heroEl.style.zIndex = scrolled ? '10' : '';
   }
 
   /* reading blink: 5-15s random, gentle single blink */
@@ -972,11 +985,21 @@
         wobble = Math.sin(t * 26) * 15 * p;                     // 摆头旋转
         shakeX = Math.sin(t * 22) * 26 * p;                     // 左右位移
       }
+      // FLIP 补间：dock 切换时从旧位置/尺寸平滑过渡（ease-out）
+      let ax = 0, ay = 0, asc = 1;
+      if (dockAnim.active) {
+        const p = clamp((now - dockAnim.t0) / dockAnim.dur, 0, 1);
+        const e = 1 - Math.pow(1 - p, 3);
+        ax = dockAnim.dx * (1 - e);
+        ay = dockAnim.dy * (1 - e);
+        asc = 1 + (dockAnim.ds - 1) * (1 - e);
+        if (p >= 1) dockAnim.active = false;
+      }
       if (orbWrap.dataset.docked === 'true') {
         const dockY = Math.sin(t * 1.3) * 5;
-        orbWrap.style.transform = `translate3d(${shakeX.toFixed(2)}px, ${dockY.toFixed(2)}px, 0) rotate(${wobble.toFixed(2)}deg)`;
+        orbWrap.style.transform = `translate3d(${(shakeX + ax).toFixed(2)}px, ${(dockY + ay).toFixed(2)}px, 0) rotate(${wobble.toFixed(2)}deg) scale(${asc.toFixed(3)})`;
       } else {
-        orbWrap.style.transform = `translate3d(${(orbX.step() + shakeX).toFixed(2)}px, ${(orbY.step() + breathe).toFixed(2)}px, 0) rotate(${(orbX.value * 0.35 + wobble).toFixed(2)}deg)`;
+        orbWrap.style.transform = `translate3d(${(orbX.step() + shakeX + ax).toFixed(2)}px, ${(orbY.step() + breathe + ay).toFixed(2)}px, 0) rotate(${(orbX.value * 0.35 + wobble).toFixed(2)}deg) scale(${asc.toFixed(3)})`;
       }
     }
     // BugBot eyes: blink via eyeball ry, pupil follows pointer, never squashed
@@ -1084,6 +1107,26 @@
     if (el) el.textContent = `${String(idx + 1).padStart(2, '0')} / 03`;
   }
   $('#present-btn').addEventListener('click', togglePresent);
+
+  /* 品牌 logo 回顶部：平滑滚上去，让 BugBot 顺势收回 hero 原位 */
+  const brandLink = $('.brand[href="#top"]');
+  if (brandLink) {
+    brandLink.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (reduced) { window.scrollTo(0, 0); return; }
+      const startY = window.scrollY || document.documentElement.scrollTop || 0;
+      if (startY <= 0) return;
+      const t0 = performance.now();
+      const dur = clamp(680 + startY * 0.35, 680, 1400);   // 距离越远越久
+      const step = (now) => {
+        const p = clamp((now - t0) / dur, 0, 1);
+        const ease = 1 - Math.pow(1 - p, 3);                // ease-out cubic
+        window.scrollTo(0, startY * (1 - ease));
+        if (p < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+  }
 
   /* ---------- keyboard ---------- */
   window.addEventListener('keydown', (e) => {

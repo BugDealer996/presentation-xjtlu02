@@ -347,10 +347,8 @@ body.cursor-ready .cursor-dot { opacity: 1; }
   place-items: center;
   filter: drop-shadow(0 60px 70px rgba(71, 89, 140, 0.16));
   will-change: transform, top, left, right, width;
-  transition: width 0.75s cubic-bezier(0.22, 1, 0.36, 1),
-              right 0.75s cubic-bezier(0.22, 1, 0.36, 1),
-              top 0.75s cubic-bezier(0.22, 1, 0.36, 1),
-              filter 0.75s ease;
+  /* dock 过渡由 JS 的 FLIP 补间驱动，避免与 CSS width/right 过渡双重动画 */
+  transition: filter 0.75s ease;
 }
 /* scrolled: BugBot shrinks and stays docked on the right */
 .orb-wrap[data-docked="true"] {
