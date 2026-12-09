@@ -38,9 +38,9 @@
 
       <radialGradient id="orb-body" cx="32%" cy="26%" r="78%">
         <stop offset="0%" stop-color="#ffffff" />
-        <stop offset="42%" stop-color="#f4f6fb" />
-        <stop offset="72%" stop-color="#dfe5f0" />
-        <stop offset="100%" stop-color="#c9d2e2" />
+        <stop offset="42%" stop-color="#f4f6fb" stop-opacity="0.96" />
+        <stop offset="72%" stop-color="#dfe5f0" stop-opacity="0.7" />
+        <stop offset="100%" stop-color="#c9d2e2" stop-opacity="0" />
       </radialGradient>
       <radialGradient id="eye-fill" cx="36%" cy="30%" r="70%">
         <stop offset="0%" stop-color="#ffffff" />
@@ -92,7 +92,6 @@
         <div class="orb-wrap" aria-hidden="true">
           <svg class="hero-orb" viewBox="0 0 420 420" role="img">
             <circle cx="210" cy="210" r="158" fill="url(#orb-body)" filter="url(#liquid-orb)" />
-            <circle class="orb-inner" cx="210" cy="210" r="150" fill="none" stroke="rgba(255,255,255,.7)" stroke-width="2" />
             <g class="eyes">
               <g class="eye eye-l"><ellipse cx="164" cy="108" rx="19" ry="29" fill="url(#eye-fill)" /><circle class="pupil" cx="164" cy="112" r="6" /></g>
               <g class="eye eye-r"><ellipse cx="256" cy="108" rx="19" ry="29" fill="url(#eye-fill)" /><circle class="pupil" cx="256" cy="112" r="6" /></g>

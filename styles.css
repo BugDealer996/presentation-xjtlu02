@@ -85,40 +85,24 @@ button { font: inherit; color: inherit; }
 
 /* ---------- custom cursor ---------- */
 
-.cursor-ring, .cursor-dot {
+.cursor-dot {
   position: fixed;
   top: 0;
   left: 0;
   z-index: 200;
   pointer-events: none;
   border-radius: 50%;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  background: #5b6cff;
   transform: translate3d(-100px, -100px, 0);
   opacity: 0;
   transition: opacity 0.4s ease;
   will-change: transform;
 }
-body.cursor-ready .cursor-ring, body.cursor-ready .cursor-dot { opacity: 1; }
-.cursor-ring {
-  width: 32px;
-  height: 32px;
-  margin: -16px 0 0 -16px;
-  border: 1px solid rgba(91, 108, 255, 0.55);
-  transition: width 0.35s var(--ease-out), height 0.35s var(--ease-out), margin 0.35s var(--ease-out), border-color 0.3s, background 0.3s;
-}
-.cursor-dot {
-  width: 5px;
-  height: 5px;
-  margin: -2.5px 0 0 -2.5px;
-  background: #5b6cff;
-}
-body.cursor-hot .cursor-ring {
-  width: 52px;
-  height: 52px;
-  margin: -26px 0 0 -26px;
-  border-color: rgba(91, 108, 255, 0.8);
-  background: rgba(91, 108, 255, 0.07);
-}
-body.modal-open .cursor-ring { border-color: rgba(13, 17, 23, 0.5); }
+body.cursor-ready .cursor-dot { opacity: 1; }
+.cursor-ring { display: none; }
 
 /* ---------- nav ---------- */
 
