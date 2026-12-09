@@ -254,6 +254,18 @@
   const eyeX = new Spring(0, 0.14, 0.76);
   const eyeY = new Spring(0, 0.14, 0.76);
   const eyeScale = new Spring(1, 0.1, 0.8);
+  const blink = new Spring(1, 0.5, 0.52);
+
+  function scheduleBlink() {
+    setTimeout(() => {
+      blink.set(0.08);
+      setTimeout(() => {
+        blink.set(1);
+        scheduleBlink();
+      }, 110 + Math.random() * 80);
+    }, 2000 + Math.random() * 3400);
+  }
+  scheduleBlink();
 
   $('#hero-visual').addEventListener('pointermove', (e) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -548,7 +560,9 @@
       orbWrap.style.transform = `translate3d(${orbX.step().toFixed(2)}px, ${(orbY.step() + breathe - 54).toFixed(2)}px, 0) rotate(${(orbX.value * 0.35).toFixed(2)}deg)`;
     }
     if (eyes) {
-      eyes.style.transform = `translate(${(eyeX.step() * 1.6).toFixed(2)}px, ${(eyeY.step() * 1.2).toFixed(2)}px) scale(${eyeScale.step().toFixed(3)})`;
+      const eyeS = eyeScale.step();
+      const eyeB = blink.step();
+      eyes.style.transform = `translate(${(eyeX.step() * 1.6).toFixed(2)}px, ${(eyeY.step() * 1.2).toFixed(2)}px) scale(${eyeS.toFixed(3)}, ${(eyeS * eyeB).toFixed(3)})`;
     }
 
     // hero window float + tilt
