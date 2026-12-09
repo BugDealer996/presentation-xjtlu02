@@ -241,6 +241,96 @@
   function startCelebrateSpin() {
     if (typeof reduced !== 'undefined' && reduced) return;
     celebrateSpinFrom = performance.now();
+    if (orbWrap) orbWrap.dataset.spinning = 'true';
+  }
+
+  /* ---------- 真 3D 球渲染（Canvas 2D 球面投影） ----------
+     球是球对称的，轮廓任何角度都是正圆，所以永远不会变成扁纸片；
+     眼睛/白瞳作为球面贴图，绕垂直轴按经度旋转，转到侧面自然收窄，
+     转到背面（z<=0）被球体本身遮挡而不绘制，转回来再出现。
+     光源固定 → 高光不随球转，真实体现"球在转、光没动"。 */
+  const cvs3d = document.getElementById('orb-3d-canvas');
+  const ctx3d = cvs3d ? cvs3d.getContext('2d') : null;
+  function drawOrb3D(sp) {
+    if (!ctx3d || !cvs3d) return;
+    const W = cvs3d.width, H = cvs3d.height;
+    const cx = W / 2, cy = H / 2;
+    const R = W * 0.376;                    // 158/420 ≈ 0.376，匹配 SVG 球半径
+    ctx3d.clearRect(0, 0, W, H);
+    const theta = sp * 720 * Math.PI / 180; // 与 CSS 旋转同角度
+
+    // 1) 球体本体：固定光源的球面渐变（左上高光 → 右下渐暗 → 边缘冷灰）
+    const body = ctx3d.createRadialGradient(
+      cx - R * 0.34, cy - R * 0.36, R * 0.06,
+      cx + R * 0.06, cy + R * 0.10, R * 1.18
+    );
+    body.addColorStop(0.00, '#ffffff');
+    body.addColorStop(0.34, '#fbfcfe');
+    body.addColorStop(0.62, '#eef2f9');
+    body.addColorStop(0.84, '#dde4f1');
+    body.addColorStop(1.00, '#c6d0e3');
+    ctx3d.save();
+    ctx3d.beginPath(); ctx3d.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx3d.fillStyle = body; ctx3d.fill();
+
+    // 球体裁剪：眼睛、明暗都限制在球内
+    ctx3d.clip();
+
+    // 2) 球面明暗带：模拟球体绕轴转时的体积阴影（固定光，不动）
+    const shade = ctx3d.createLinearGradient(cx - R, cy, cx + R, cy);
+    shade.addColorStop(0, 'rgba(150,166,196,0.05)');
+    shade.addColorStop(0.5, 'rgba(255,255,255,0)');
+    shade.addColorStop(1, 'rgba(120,140,180,0.20)');
+    ctx3d.fillStyle = shade; ctx3d.fillRect(cx - R, cy - R, R * 2, R * 2);
+
+    // 3) 眼睛：球面贴图，两只眼在经度 ±18°（左 -18 / 右 +18），纬度略高于中心
+    const lat = -0.10;                       // 眼睛中心偏上一点点
+    const lon0 = [ -0.32, 0.32 ];            // 左右眼基础经度（弧度）
+    const eyeRyBase = R * 0.246;             // 眼睛竖向半径（对应 ry=38/158≈0.24）
+    const eyeRxBase = R * 0.190;             // 眼睛横向半径（rx=30/158≈0.19）
+    const eyeY = cy + R * Math.sin(lat);
+    for (let i = 0; i < 2; i++) {
+      const lon = lon0[i] + theta;
+      const cosLon = Math.cos(lon), sinLon = Math.sin(lon);
+      const z = cosLon * Math.cos(lat);      // 深度：>0 朝观察者
+      if (z <= 0.02) continue;               // 转到背面 → 被球遮挡，不画
+      // 球面点到屏幕：x = cx + R·cos(lat)·sin(lon)
+      const ex = cx + R * Math.cos(lat) * sinLon;
+      // 靠近边缘时眼睛横向收窄（球面压缩），纵向略收缩模拟透视
+      const rx = Math.max(1.2, eyeRxBase * Math.abs(cosLon));
+      const ry = eyeRyBase * (0.72 + 0.28 * z);
+      // 黑眼渐变
+      const eg = ctx3d.createRadialGradient(
+        ex - rx * 0.28, eyeY - ry * 0.34, rx * 0.1,
+        ex, eyeY, ry * 1.05
+      );
+      eg.addColorStop(0, '#333d52');
+      eg.addColorStop(0.55, '#171e2d');
+      eg.addColorStop(1, '#090d16');
+      ctx3d.beginPath();
+      ctx3d.ellipse(ex, eyeY, rx, ry, 0, 0, Math.PI * 2);
+      ctx3d.fillStyle = eg; ctx3d.fill();
+      // 白色竖瞳：随眼睛一起收窄
+      const prx = Math.max(0.8, R * 0.033 * Math.abs(cosLon));
+      const pry = R * 0.095 * (0.72 + 0.28 * z);
+      ctx3d.beginPath();
+      ctx3d.ellipse(ex, eyeY + ry * 0.04, prx, pry, 0, 0, Math.PI * 2);
+      ctx3d.fillStyle = '#ffffff'; ctx3d.fill();
+    }
+    ctx3d.restore();
+
+    // 4) 球面高光点（固定，不随球转 —— 体现球在转、光没动）
+    const gl = ctx3d.createRadialGradient(
+      cx - R * 0.42, cy - R * 0.46, 0,
+      cx - R * 0.42, cy - R * 0.46, R * 0.5
+    );
+    gl.addColorStop(0, 'rgba(255,255,255,0.92)');
+    gl.addColorStop(0.45, 'rgba(255,255,255,0.28)');
+    gl.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx3d.save();
+    ctx3d.beginPath(); ctx3d.arc(cx, cy, R, 0, Math.PI * 2); ctx3d.clip();
+    ctx3d.fillStyle = gl; ctx3d.fillRect(cx - R, cy - R, R * 2, R * 2);
+    ctx3d.restore();
   }
   const DIZZY_MS = 2200;              // blocked 难受表情持续
   const SHAKE_MS = 900;               // 甩头特效持续
@@ -1191,17 +1281,22 @@
         wobble = Math.sin(t * 26) * 15 * p;                     // 摆头旋转
         shakeX = Math.sin(t * 22) * 26 * p;                     // 左右位移
       }
-      // 庆祝转圈：绕垂直轴转 2 圈，眼睛随球转到侧面/背面
-      let spinY = 0;
+      // 庆祝转圈：真 3D 球绕垂直轴转 2 圈，眼睛随球面转到侧面/背面
+      let spinning = false;
       if (celebrateSpinFrom) {
         const sp = clamp((now - celebrateSpinFrom) / CELEBRATE_SPIN_MS, 0, 1);
-        if (sp >= 1) celebrateSpinFrom = 0;
-        else {
+        if (sp >= 1) {
+          celebrateSpinFrom = 0;
+          if (orbWrap) delete orbWrap.dataset.spinning;
+        } else {
           const e = sp < 0.5 ? 4 * sp * sp * sp : 1 - Math.pow(-2 * sp + 2, 3) / 2;
-          spinY = e * 720;
+          drawOrb3D(e);   // e 是 0→1 进度，drawOrb3D 内部换算成 720°
+          spinning = true;
         }
       }
-      const spin = spinY ? `perspective(900px) rotateY(${spinY.toFixed(2)}deg) ` : '';
+      // 3D 球旋转时不再对平面 SVG 做 rotateY（否则会看到纸片翻转）；
+      // orb 容器只保留位移/呼吸/wobble，球体立体感由 canvas 提供。
+      const spin = '';
       // FLIP 补间：dock 切换时从旧位置/尺寸平滑过渡（ease-out）
       let ax = 0, ay = 0, asc = 1;
       if (dockAnim.active) {
