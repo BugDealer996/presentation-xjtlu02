@@ -1157,6 +1157,15 @@
   function frame(now) {
     const t = (now - t0) / 1000;
 
+    // dock 状态兜底校准：scroll 事件在快速滚动/惯性停止/刷新恢复滚动位置时
+    // 可能漏派发最后一段，导致 scrollY 已到顶部但 BugBot 仍停在右下角（回不去）。
+    // 每帧比对一次，不一致才纠正；setDock 内部有 early-return 不会重复触发动画。
+    if (orbWrap && !modalOpen && typeof dockAnim !== 'undefined') {
+      const y = window.scrollY || document.documentElement.scrollTop || 0;
+      const want = y > 260 ? 'true' : 'false';
+      if (orbWrap.dataset.docked !== want) setDock(want);
+    }
+
     // cursor
     if (ring && dot) {
       dot.style.transform = `translate3d(${cursorX.step()}px, ${cursorY.step()}px, 0)`;
