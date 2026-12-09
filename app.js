@@ -128,7 +128,7 @@
       heroEyebrow: 'BUGDEALER996 · LOCAL-FIRST AI TOOLS',
       heroTitle: '把 AI 用得<br /><em>更轻一点。</em>',
       heroLede: '五个本地优先的 AI 效率插件。<br />省额度、净输入、留痕迹、快传输、防重复。',
-      heroBtn1: '进入演示', heroBtn2: '点一下试试', heroHint: '滚动探索 · 点击卡片打开小窗口', winOpen: '点击打开小窗口',
+      heroBtn1: '进入演示', heroHint: '滚动探索 · 点击卡片打开小窗口', winOpen: '点击打开小窗口',
       pluginsEyebrow: '01 — THE COLLECTION',
       pluginsTitle: '五个小工具，<br />解决五种真实的浪费。',
       pluginsSub: '每一个都只解决一件事，但都解决得干脆。',
@@ -158,7 +158,7 @@
       heroEyebrow: 'BUGDEALER996 · LOCAL-FIRST AI TOOLS',
       heroTitle: 'Make AI feel<br /><em>lighter.</em>',
       heroLede: 'Five local-first AI productivity plugins.<br />Save credits, clean inputs, keep traces, move files, stop duplicates.',
-      heroBtn1: 'Start the tour', heroBtn2: 'Try a click', heroHint: 'Scroll to explore · Click a card to open its window', winOpen: 'Open the mini window',
+      heroBtn1: 'Start the tour', heroHint: 'Scroll to explore · Click a card to open its window', winOpen: 'Open the mini window',
       pluginsEyebrow: '01 — THE COLLECTION',
       pluginsTitle: 'Five small tools.<br />Five real kinds of waste gone.',
       pluginsSub: 'Each one does a single thing — and does it cleanly.',
@@ -495,13 +495,6 @@
     }
     if (particles.length > 420) particles.splice(0, particles.length - 420);
   }
-
-  $('#ignite').addEventListener('click', (e) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    burstAt(r.left + r.width / 2, r.top + r.height / 2, 180, 1);
-    eyeScale.set(1.38);
-    setTimeout(() => eyeScale.set(1), 320);
-  });
 
   function stepParticles() {
     ctx.clearRect(0, 0, innerWidth, innerHeight);
