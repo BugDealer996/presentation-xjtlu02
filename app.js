@@ -993,11 +993,17 @@
       setTimeout(() => shootConfetti(ox, oy - 25), 950);
 
       // 彩带播完后再跳转（新标签页，演讲主页面保留）
-      // 3.5s 仍在 Chrome 的 transient user activation 窗口内，不会被弹窗拦截；
-      // 万一被拦截则回退到本窗口跳转，保证一定能到 GitHub。
+      // 真实鼠标点击后 3.5s 仍在 transient user activation 窗口内，window.open 会成功；
+      // 但 Chrome 现在默认把延迟打开的标签放在后台，用户看不到 → 必须 tab.focus() 切到前台。
+      // 万一被拦截返回 null 则回退到本窗口跳转，保证一定能看到 GitHub。
       setTimeout(() => {
-        const tab = window.open(href, '_blank');
-        if (!tab) window.location.href = href;
+        let tab = null;
+        try { tab = window.open(href, '_blank'); } catch (e) { tab = null; }
+        if (tab) {
+          try { tab.focus(); } catch (e) {}   // 切到前台，让跳转可见
+        } else {
+          window.location.href = href;        // 被拦截 → 当前页跳转兜底
+        }
         if (orbWrap) orbWrap.dataset.mood = 'happy';
       }, 3500);
     });
