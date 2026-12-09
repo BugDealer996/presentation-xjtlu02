@@ -206,7 +206,6 @@
     $('#lang-zh').classList.toggle('active', lang === 'zh');
     $('#lang-en').classList.toggle('active', lang === 'en');
     document.title = lang === 'zh' ? 'AI TOOLKIT · 让每一次 AI 交互更轻' : 'AI TOOLKIT · A lighter way to use AI';
-    renderHero(heroIndex);
     renderModal(activeIndex);
   }
 
@@ -220,16 +219,35 @@
   const ringX = new Spring(pointer.x, 0.13, 0.8);
   const ringY = new Spring(pointer.y, 0.13, 0.8);
 
+  let lastPointer = { x: pointer.x, y: pointer.y, t: performance.now() };
+  let pointerSpeed = 0;
+  let dizzyUntil = 0;
+  let lastInteraction = performance.now();
+  function markInteraction() { lastInteraction = performance.now(); }
+
   window.addEventListener('pointermove', (e) => {
     pointer.x = e.clientX;
     pointer.y = e.clientY;
     pointer.nx = (e.clientX / innerWidth) * 2 - 1;
     pointer.ny = (e.clientY / innerHeight) * 2 - 1;
+
+    const now = performance.now();
+    const dt = Math.max(10, now - lastPointer.t);
+    const dist = Math.hypot(e.clientX - lastPointer.x, e.clientY - lastPointer.y);
+    const speed = dist / dt;
+    pointerSpeed = lerp(pointerSpeed, speed, 0.4);
+    if (speed > 1.75) dizzyUntil = now + 1700;
+    markInteraction();
+    lastPointer = { x: e.clientX, y: e.clientY, t: now };
+
     cursorX.set(e.clientX); cursorY.set(e.clientY);
     ringX.set(e.clientX); ringY.set(e.clientY);
     document.body.classList.add('cursor-ready');
     updateLights();
   }, { passive: true });
+
+  window.addEventListener('pointerdown', markInteraction, { passive: true });
+  window.addEventListener('scroll', markInteraction, { passive: true });
 
   function updateLights() {
     const gl = $('#glass-light');
@@ -267,6 +285,36 @@
   }
   scheduleBlink();
 
+  /* ---------- orb moods ---------- */
+  const moodScale = new Spring(1, 0.08, 0.8);
+  const mouth = $('.mouth');
+  const moodMouth = {
+    happy: 'M188 226 Q210 248 232 226',
+    calm: 'M194 236 Q210 240 226 236',
+    sad: 'M190 244 Q210 226 230 244',
+    dizzy: 'M198 236 Q210 247 222 236'
+  };
+  const moodEyeScale = { happy: 1, calm: 0.94, sad: 0.82, dizzy: 0.38 };
+  let currentMood = 'happy';
+  orbWrap.dataset.mood = 'happy';
+
+  function setMood(next) {
+    if (next === currentMood) return;
+    currentMood = next;
+    orbWrap.dataset.mood = next;
+    if (mouth) mouth.setAttribute('d', moodMouth[next]);
+    moodScale.set(moodEyeScale[next]);
+  }
+  function updateMood(now) {
+    const idle = now - lastInteraction;
+    let next;
+    if (now < dizzyUntil) next = 'dizzy';
+    else if (idle < 6500) next = 'happy';
+    else if (idle < 14000) next = 'calm';
+    else next = 'sad';
+    setMood(next);
+  }
+
   $('#hero-visual').addEventListener('pointermove', (e) => {
     const r = e.currentTarget.getBoundingClientRect();
     const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
@@ -276,24 +324,6 @@
   });
   $('#hero-visual').addEventListener('pointerleave', () => {
     orbX.set(0); orbY.set(0); eyeX.set(0); eyeY.set(0);
-  });
-
-  /* ---------- hero floating window ---------- */
-  const heroWindow = $('#hero-window');
-  const winX = new Spring(0, 0.08, 0.8);
-  const winY = new Spring(0, 0.08, 0.8);
-  const winRX = new Spring(0, 0.09, 0.82);
-  const winRY = new Spring(0, 0.09, 0.82);
-
-  $('#hero-visual').addEventListener('pointermove', (e) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
-    const ny = ((e.clientY - r.top) / r.height) * 2 - 1;
-    winX.set(nx * 12); winY.set(ny * 10);
-    winRX.set(-ny * 5); winRY.set(nx * 7);
-  });
-  $('#hero-visual').addEventListener('pointerleave', () => {
-    winX.set(0); winY.set(0); winRX.set(0); winRY.set(0);
   });
 
   /* ---------- card tilt springs ---------- */
@@ -322,32 +352,6 @@
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openModal(Number(card.dataset.index)); }
     });
     return state;
-  });
-
-  /* ---------- hero window auto cycle ---------- */
-  let heroIndex = 0;
-  const winDots = $('#win-dots');
-  winDots.innerHTML = plugins.map(() => '<i></i>').join('');
-
-  function renderHero(index) {
-    const p = localized(index);
-    $('#win-index').textContent = `${String(index + 1).padStart(2, '0')} / 05`;
-    $('#win-icon').innerHTML = icons[p.icon];
-    $('#win-title').textContent = p.name;
-    $('#win-desc').textContent = p.tagline;
-    $('#win-tags').innerHTML = p.features.slice(0, 3).map((f) => `<span>${f}</span>`).join('');
-    $$('i', winDots).forEach((d, i) => d.classList.toggle('active', i === index));
-  }
-  renderHero(0);
-
-  let heroTimer = setInterval(() => {
-    heroIndex = (heroIndex + 1) % plugins.length;
-    renderHero(heroIndex);
-  }, 3600);
-
-  heroWindow.addEventListener('click', () => openModal(heroIndex));
-  heroWindow.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openModal(heroIndex); }
   });
 
   /* ---------- modal ---------- */
@@ -540,6 +544,7 @@
   const t0 = performance.now();
   function frame(now) {
     const t = (now - t0) / 1000;
+    updateMood(now);
 
     // cursor
     if (ring && dot) {
@@ -550,18 +555,13 @@
     // orb breathing + pointer tilt
     if (orbWrap) {
       const breathe = Math.sin(t * 1.1) * 6;
-      orbWrap.style.transform = `translate3d(${orbX.step().toFixed(2)}px, ${(orbY.step() + breathe - 54).toFixed(2)}px, 0) rotate(${(orbX.value * 0.35).toFixed(2)}deg)`;
+      const wobble = currentMood === 'dizzy' ? Math.sin(t * 16) * 4.5 : 0;
+      orbWrap.style.transform = `translate3d(${orbX.step().toFixed(2)}px, ${(orbY.step() + breathe).toFixed(2)}px, 0) rotate(${(orbX.value * 0.35 + wobble).toFixed(2)}deg)`;
     }
     if (eyes) {
-      const eyeS = eyeScale.step();
+      const eyeS = eyeScale.step() * moodScale.step();
       const eyeB = blink.step();
       eyes.style.transform = `translate(${(eyeX.step() * 1.6).toFixed(2)}px, ${(eyeY.step() * 1.2).toFixed(2)}px) scale(${eyeS.toFixed(3)}, ${(eyeS * eyeB).toFixed(3)})`;
-    }
-
-    // hero window float + tilt
-    if (heroWindow) {
-      const float = Math.sin(t * 0.85) * 7;
-      heroWindow.style.transform = `translate3d(${winX.step().toFixed(2)}px, ${(winY.step() + float).toFixed(2)}px, 0) rotateX(${winRX.step().toFixed(2)}deg) rotateY(${winRY.step().toFixed(2)}deg)`;
     }
 
     // cards
@@ -666,7 +666,6 @@
 
   /* ---------- reduce motion fallback ---------- */
   if (reduced) {
-    clearInterval(heroTimer);
     $$('.reveal').forEach((el) => el.classList.add('in'));
   }
 })();

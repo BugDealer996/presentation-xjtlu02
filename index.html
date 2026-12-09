@@ -6,7 +6,7 @@
   <meta name="description" content="五个本地优先的 AI 效率插件：省额度、净输入、留痕迹、快传输、防重复。" />
   <title>AI TOOLKIT · 让每一次 AI 交互更轻</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=7" />
 </head>
 <body>
   <!-- SVG 滤镜定义：液态玻璃的折射、扰动与镜面高光全部由 SVG 完成，不使用 CSS backdrop-filter -->
@@ -92,27 +92,19 @@
           <svg class="hero-orb" viewBox="0 0 420 420" role="img">
             <circle cx="210" cy="210" r="158" fill="url(#orb-body)" filter="url(#liquid-orb)" />
             <g class="eyes">
-              <g class="eye eye-l"><ellipse cx="162" cy="104" rx="25" ry="38" fill="url(#eye-fill)" /><circle class="pupil" cx="162" cy="110" r="8" /></g>
-              <g class="eye eye-r"><ellipse cx="258" cy="104" rx="25" ry="38" fill="url(#eye-fill)" /><circle class="pupil" cx="258" cy="110" r="8" /></g>
+              <g class="eye eye-l">
+                <ellipse cx="158" cy="170" rx="30" ry="43" fill="url(#eye-fill)" />
+                <circle class="pupil" cx="158" cy="178" r="10" />
+                <circle class="shine" cx="154" cy="173" r="3.2" />
+              </g>
+              <g class="eye eye-r">
+                <ellipse cx="262" cy="170" rx="30" ry="43" fill="url(#eye-fill)" />
+                <circle class="pupil" cx="262" cy="178" r="10" />
+                <circle class="shine" cx="258" cy="173" r="3.2" />
+              </g>
             </g>
+            <path class="mouth" d="M188 226 Q210 248 232 226" />
           </svg>
-        </div>
-
-        <div class="hero-window glass" id="hero-window" tabindex="0" aria-label="Plugin preview">
-          <div class="win-bar">
-            <span class="traffic"><i></i><i></i><i></i></span>
-            <span class="win-url">toolkit.local / preview</span>
-            <span class="win-live">LIVE</span>
-          </div>
-          <div class="win-screen">
-            <div class="win-index" id="win-index">01 / 05</div>
-            <div class="win-icon" id="win-icon"></div>
-            <h2 id="win-title">AI Save Resources</h2>
-            <p id="win-desc">重复提问先拦一下，额度花在真正的问题上。</p>
-            <div class="win-tags" id="win-tags"></div>
-            <div class="win-open"><span data-i18n="winOpen">点击打开小窗口</span> <span>↗</span></div>
-          </div>
-          <div class="win-dots" id="win-dots" aria-hidden="true"></div>
         </div>
 
         <div class="float-chip chip-a" aria-hidden="true">LOCAL</div>
@@ -261,6 +253,6 @@
     <span data-i18n="presentLabel">演示模式</span><span id="present-step">01 / 03</span><span data-i18n="presentHint">← → 切换 · P 退出</span>
   </div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>
