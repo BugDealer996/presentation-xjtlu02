@@ -236,7 +236,11 @@
     const dist = Math.hypot(e.clientX - lastPointer.x, e.clientY - lastPointer.y);
     const speed = dist / dt;
     pointerSpeed = lerp(pointerSpeed, speed, 0.4);
-    if (speed > 1.75) dizzyUntil = now + 1700;
+    if (speed > 1.75 && orbWrap && orbWrap.dataset.mood !== 'dizzy') {
+      dizzyUntil = now + 1900;
+      setMood('dizzy');
+      playExpression(32, 1900);          // dizzy-face + golden stars
+    }
     markInteraction();
     lastPointer = { x: e.clientX, y: e.clientY, t: now };
 
@@ -264,136 +268,258 @@
     el.addEventListener('pointerleave', () => document.body.classList.remove('cursor-hot'));
   });
 
-  /* ---------- orb + eyes ---------- */
+  /* ---------- BugBot eyes: shape + gaze ----------
+     眼白 ry 用弹簧控制睁闭；瞳孔只做平移 + 等比缩放，永不压扁；
+     clipPath 与眼白 ry 同步，眯眼时瞳孔被裁切而非变形。 */
   const orbWrap = $('.orb-wrap');
   const eyes = $('.eyes');
   const orbX = new Spring(0, 0.07, 0.82);
   const orbY = new Spring(0, 0.07, 0.82);
-  const eyeX = new Spring(0, 0.14, 0.76);
-  const eyeY = new Spring(0, 0.14, 0.76);
-  const eyeScale = new Spring(1, 0.1, 0.8);
-  const blink = new Spring(1, 0.5, 0.52);
 
-  function scheduleBlink() {
-    setTimeout(() => {
-      blink.set(0.08);
-      setTimeout(() => {
-        blink.set(1);
-        scheduleBlink();
-      }, 110 + Math.random() * 80);
-    }, (performance.now() - lastInteraction > 6000)
-      ? 5000 + Math.random() * 10000
-      : 2000 + Math.random() * 3400);
-  }
-  scheduleBlink();
+  const eL = {
+    look: $('.eye-l .eye-look'),
+    pupil: $('#pupil-l'),
+    ball: $('#eyeball-l'),
+    rim: $('#eye-rim-l'),
+    clip: $('#eye-clip-ell-l')
+  };
+  const eR = {
+    look: $('.eye-r .eye-look'),
+    pupil: $('#pupil-r'),
+    ball: $('#eyeball-r'),
+    rim: $('#eye-rim-r'),
+    clip: $('#eye-clip-ell-r')
+  };
 
-  function scheduleSquint() {
-    setTimeout(() => {
-      blink.set(0.35);
-      setTimeout(() => {
-        blink.set(1);
-        scheduleSquint();
-      }, 620 + Math.random() * 380);
-    }, 5200 + Math.random() * 4200);
-  }
-  scheduleSquint();
+  const OPEN_RY = 38;                       // 完全睁眼时眼白半高
+  const openL = new Spring(1, 0.16, 0.66);  // 每只眼开合度 0..1.25
+  const openR = new Spring(1, 0.16, 0.66);
+  const gazeX = new Spring(0, 0.2, 0.66);   // 瞳孔水平位移（相对眼白中心）
+  const gazeY = new Spring(0, 0.2, 0.66);
+  const pupilScale = new Spring(1, 0.14, 0.72);
+  const tilt = new Spring(0, 0.12, 0.78);
+  const eyeShiftY = new Spring(0, 0.12, 0.78);
 
-  /* ---------- 53 eye-only expressions ---------- */
-  const expressionNames = [
-    'excited', 'laughing', 'proud', 'curious', 'playful', 'shy',
-    'surprised', 'suspicious', 'angry', 'confused', 'sad', 'drowsy',
-    'bored', 'scared', 'celebrate', 'approving', 'orbit', 'radar',
-    'progress', 'spinning', 'loading', 'dictating', 'sending', 'receiving',
-    'thinking', 'focused', 'wink', 'sleepy', 'happy', 'neutral',
-    'love', 'heart-eyes', 'dizzy-face', 'frozen', 'side-eye', 'wide-eyed',
-    'squint', 'nervous', 'giggle', 'shocked', 'scanning', 'buffering',
-    'listening', 'speaking', 'waiting', 'success', 'error', 'offline',
-    'sleeping', 'blink-fast', 'curious-2', 'proud-2', 'daydream'
+  /* ---------- 50 eye-only expressions ----------
+     每条 = [左眼开合, 右眼开合, 瞳孔x, 瞳孔y, 瞳孔缩放, 倾斜, 眼位y] */
+  const EXPR = [
+    [1,    1,    0,     0,    1,    0,   0],   // neutral
+    [1.12, 1.12, 0,    -2,    1.18, 0,  -1],   // excited
+    [0.32, 0.32, 0,     0,    1,    0,   1],   // laughing / happy-closed
+    [0.78, 0.78, 2,    -1,    1.05, -3,  0],   // proud
+    [1.08, 1.08, 3,     2,    1,    2,   0],   // curious
+    [1,    1,   -5,    -1,    1.1, -4,   0],   // playful
+    [0.72, 0.72, -3,    4,    0.95, 0,   2],   // shy
+    [1.22, 1.22, 0,     0,    0.7,  0,   0],   // surprised
+    [0.55, 0.55, 5,    -1,    0.9, -6,   0],   // suspicious
+    [0.48, 0.48, 0,     2,    0.92,-5,   1],   // angry
+    [0.92, 0.92, 4,    -3,    1,    4,   0],   // confused
+    [0.8,  0.8,  0,     5,    0.9,  0,   3],   // sad
+    [0.24, 0.24, 0,     3,    0.95, 0,   2],   // drowsy
+    [0.2,  0.2,  0,     2,    0.9,  0,   2],   // bored
+    [1.18, 1.18, 0,    -3,    0.7,  0,  -1],   // scared
+    [0.36, 0.36, 0,    -1,    1.1,  0,  -1],   // celebrate
+    [0.9,  0.9,  0,     0,    1.05, 0,   0],   // approving
+    [1,    1,    8,    -6,    1,    0,   0],   // orbit
+    [1,    1,   -9,     5,    1,    0,   0],   // radar
+    [0.85, 0.85, 6,     6,    1,    0,   1],   // progress
+    [0.86, 0.86,-7,    -7,    1,    8,   0],   // spinning
+    [0.9,  0.9,  7,    -6,    0.95, 0,   0],   // loading
+    [0.82, 0.82, 0,    -4,    1.02, 0,  -1],   // dictating
+    [1,    1,    11,    0,    1,    0,   0],   // sending
+    [1,    1,   -11,    0,    1,    0,   0],   // receiving
+    [0.86, 0.86, 9,    -7,    0.95, 3,  -1],   // thinking
+    [0.68, 0.68, 0,     0,    0.85, 0,   0],   // focused
+    [0.08, 1.05, 2,     0,    1,    0,   0],   // wink
+    [0.18, 0.18, 0,     3,    0.9,  0,   3],   // sleepy
+    [0.34, 0.34, 0,    -1,    1.1,  0,  -1],   // happy
+    [1.05, 1.05, 0,    -1,    1.28, 0,   0],   // love
+    [1.14, 1.14, 0,    -2,    1.3,  0,  -1],   // heart-eyes
+    [0.6,  0.6,  8,    -8,    0.8, 10,   0],   // dizzy-face
+    [1.2,  1.2,  0,     0,    0.66, 0,   0],   // frozen
+    [0.9,  0.9,  11,    2,    0.95, 0,   0],   // side-eye
+    [1.26, 1.26, 0,     0,    0.72, 0,   0],   // wide-eyed
+    [0.38, 0.38, 0,     0,    1.05, 0,   0],   // squint
+    [0.82, 0.82,-4,     4,    0.95, 2,   1],   // nervous
+    [0.26, 0.26, 0,    -2,    1.12, 0,  -1],   // giggle
+    [1.25, 1.25, 0,     1,    0.68, 0,   0],   // shocked
+    [1,    1,   -10,   -6,    1,    0,   0],   // scanning
+    [0.9,  0.9,  5,     5,    0.9,  0,   0],   // buffering
+    [0.96, 0.96, -2,    -2,    1.05, 2,   0],   // listening
+    [0.88, 0.88, 0,    -3,    1.08, 0,  -1],   // speaking
+    [0.8,  0.8,  3,     3,    0.95, 0,   1],   // waiting
+    [0.34, 0.34, 0,    -1,    1.14, 0,  -1],   // success
+    [0.5,  0.5,  0,     4,    0.8, -7,   2],   // error
+    [0.06, 0.06, 0,     0,    0.9,  0,   1],   // offline
+    [0.04, 0.04, 0,     0,    0.9,  0,   2],   // sleeping
+    [0.5,  0.5, -6,    -4,    1,    0,   0]    // daydream
   ];
-  const eyeL = $('.eye-l');
-  const eyeR = $('.eye-r');
-  const pupilL = $('.eye-l .pupil-group');
-  const pupilR = $('.eye-r .pupil-group');
-  let expressionIndex = 0;
+  let exprIndex = 0;
+  let holdingUntil = 0;
 
   function applyExpression(i) {
-    const name = expressionNames[i % expressionNames.length];
-    const a = Math.sin(i * 2.399);
-    const b = Math.cos(i * 1.771);
-    const c = Math.sin(i * 0.917);
-    let sx = 0.9 + (a + 1) * 0.13;
-    let sy = 0.7 + (b + 1) * 0.18;
-    let rot = a * 7;
-    let px = c * 7;
-    let py = b * 4;
-    let ps = 0.85 + Math.abs(c) * 0.4;
-
-    if (/wink/.test(name)) { sy = 0.14; }
-    if (['squint', 'suspicious', 'angry'].includes(name)) sy = 0.34;
-    if (['sleepy', 'drowsy', 'bored', 'sleeping', 'offline'].includes(name)) sy = 0.12;
-    if (['surprised', 'wide-eyed', 'shocked', 'scared'].includes(name)) { sx = 1.16; sy = 1.18; ps = 0.72; }
-    if (['sad', 'shy', 'nervous'].includes(name)) { sy = 0.72; py = 4; }
-    if (['love', 'heart-eyes', 'celebrate', 'excited', 'laughing'].includes(name)) { sx = 1.12; sy = 1.08; ps = 1.25; }
-    if (['orbit', 'radar', 'scanning', 'spinning', 'loading', 'buffering'].includes(name)) { px = c * 12; py = b * 9; }
-    if (name === 'side-eye') { px = 9; py = 0; }
-    if (name === 'frozen') { sx = 1; sy = 1; px = 0; py = 0; ps = 0.8; }
-    if (name === 'curious-2') { sy = 0.95; px = -6; }
-    if (name === 'daydream') { sy = 0.55; px = 4; py = -3; }
-
-    const leftSy = name === 'wink' ? sy : sy;
-    const rightSy = name === 'wink' ? 1.05 : sy;
-    if (eyeL) eyeL.style.transform = `translateY(${py.toFixed(1)}px) rotate(${rot.toFixed(1)}deg) scale(${sx.toFixed(2)}, ${leftSy.toFixed(2)})`;
-    if (eyeR) eyeR.style.transform = `translateY(${py.toFixed(1)}px) rotate(${(-rot).toFixed(1)}deg) scale(${sx.toFixed(2)}, ${rightSy.toFixed(2)})`;
-    if (pupilL) pupilL.style.transform = `translate(${px.toFixed(1)}px, ${(py * 0.4).toFixed(1)}px) scale(${ps.toFixed(2)})`;
-    if (pupilR) pupilR.style.transform = `translate(${px.toFixed(1)}px, ${(py * 0.4).toFixed(1)}px) scale(${ps.toFixed(2)})`;
+    const e = EXPR[i % EXPR.length];
+    openL.set(e[0]); openR.set(e[1]);
+    gazeX.set(e[2]); gazeY.set(e[3]);
+    pupilScale.set(e[4]); tilt.set(e[5]); eyeShiftY.set(e[6]);
   }
   applyExpression(0);
+
+  /* auto cycle: every 2.3s, when not holding an interaction mood.
+     Frozen while a modal is open (BugBot reads along, stays focused). */
   setInterval(() => {
-    expressionIndex = (expressionIndex + 1) % expressionNames.length;
-    applyExpression(expressionIndex);
-  }, 2400);
+    const now = performance.now();
+    if (now < holdingUntil) return;
+    if (document.body.classList.contains('modal-open')) return;
+    if (orbWrap && orbWrap.dataset.mood === 'angry') return;
+    if (orbWrap && orbWrap.dataset.mood === 'dizzy') return;
+    if (orbWrap && orbWrap.dataset.mood === 'reading') return;
+    exprIndex = (exprIndex + 1) % EXPR.length;
+    applyExpression(exprIndex);
+  }, 2300);
 
-  /* ---------- expression interaction ---------- */
-  let expressionHoldUntil = 0;
-  let lastScrollExpression = 0;
-
-  function playExpression(name) {
-    const index = expressionNames.indexOf(name);
-    if (index < 0) return;
-    expressionIndex = index;
-    applyExpression(index);
-    expressionHoldUntil = performance.now() + 2600;
+  function playExpression(i, hold = 2600) {
+    exprIndex = i;
+    applyExpression(i);
+    holdingUntil = performance.now() + hold;
   }
 
-  $('#hero-visual').addEventListener('pointerenter', () => playExpression('curious'));
-  $('#hero-visual').addEventListener('pointerleave', () => playExpression('neutral'));
-  $('#hero-visual').addEventListener('pointerdown', () => playExpression('laughing'));
-  window.addEventListener('pointerdown', () => playExpression('celebrate'));
+  /* ---------- BugBot mood: happy on arrival, celebrates on play,
+        dizzy on fast mouse, angry (sticky) when ignored ---------- */
+  function setMood(name) { if (orbWrap) orbWrap.dataset.mood = name; }
+  setMood('happy');
+
+  $('#hero-visual').addEventListener('pointerenter', () => {
+    playExpression(4, 2200);            // curious
+    if (orbWrap && orbWrap.dataset.mood === 'angry') setMood('happy');
+  });
+  $('#hero-visual').addEventListener('pointerdown', () => {
+    playExpression(Math.random() > 0.5 ? 1 : 15, 2600);  // excited / celebrate
+    lastInteraction = performance.now();
+    setMood('happy');
+  });
+  window.addEventListener('pointerdown', () => {
+    lastInteraction = performance.now();
+    if (orbWrap && orbWrap.dataset.mood === 'angry') {
+      setMood('happy');
+      playExpression(Math.random() > 0.5 ? 1 : 15, 2600);
+    }
+  });
   window.addEventListener('scroll', () => {
-    const now = performance.now();
-    if (now - lastScrollExpression > 1400) {
-      lastScrollExpression = now;
-      playExpression('surprised');
+    lastInteraction = performance.now();
+    if (orbWrap && orbWrap.dataset.mood === 'angry') { setMood('happy'); playExpression(7, 2000); }
+    // scroll down -> BugBot shrinks and docks on the right side
+    if (orbWrap) {
+      const y = window.scrollY || document.documentElement.scrollTop || 0;
+      const shouldDock = y > 260;
+      const next = shouldDock ? 'true' : 'false';
+      if (orbWrap.dataset.docked !== next) {
+        orbWrap.dataset.docked = next;
+        // perspective on an ancestor makes position:fixed relative to it,
+        // so disable it while the orb is docked to keep it pinned to viewport
+        const hv = $('#hero-visual');
+        if (hv) hv.style.perspective = shouldDock ? 'none' : '';
+      }
     }
   }, { passive: true });
 
+  /* idle > 12s -> angry and stay angry */
   setInterval(() => {
-    if (performance.now() < expressionHoldUntil) return;
-    const idle = performance.now() - lastInteraction;
-    if (idle > 15000) playExpression('sleepy');
-    else if (idle > 9000) playExpression('thinking');
-  }, 4200);
+    if (!orbWrap) return;
+    if (orbWrap.dataset.mood === 'reading') return;       // reading holds focus
+    if (performance.now() < dizzyUntil) return;
+    if (performance.now() - lastInteraction > 12000) {
+      if (orbWrap.dataset.mood !== 'angry') {
+        setMood('angry');
+        playExpression(8, 1e9);
+      }
+    } else if (orbWrap.dataset.mood === 'dizzy' && performance.now() > dizzyUntil) {
+      setMood(performance.now() - lastInteraction > 12000 ? 'angry' : 'happy');
+    }
+  }, 700);
 
+  /* pupil follows pointer anywhere on the page, relative to BugBot center.
+     Full 8-direction parallax: horizontal + vertical, snappy spring. */
+  const followX = new Spring(0, 0.3, 0.68);
+  const followY = new Spring(0, 0.3, 0.68);
+  let lastPointerMove = 0;
+  let gazeProximity = 0;   // 0 = pointer far from BugBot, 1 = right on it
   $('#hero-visual').addEventListener('pointermove', (e) => {
     const r = e.currentTarget.getBoundingClientRect();
-    const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
-    const ny = ((e.clientY - r.top) / r.height) * 2 - 1;
+    const nx = clamp(((e.clientX - r.left) / r.width) * 2 - 1, -1, 1);
+    const ny = clamp(((e.clientY - r.top) / r.height) * 2 - 1, -1, 1);
     orbX.set(nx * 16); orbY.set(ny * 14);
-    eyeX.set(nx * 11); eyeY.set(ny * 9);
   });
   $('#hero-visual').addEventListener('pointerleave', () => {
-    orbX.set(0); orbY.set(0); eyeX.set(0); eyeY.set(0);
+    orbX.set(0); orbY.set(0);
   });
+  window.addEventListener('pointermove', (e) => {
+    if (!orbWrap) return;
+    const r = orbWrap.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    // normalize against orb radius; reach full gaze well within the orb
+    const nx = clamp((e.clientX - cx) / (r.width * 0.42), -1, 1);
+    const ny = clamp((e.clientY - cy) / (r.height * 0.42), -1, 1);
+    // only follow when pointer is within a certain range of BugBot
+    const dist = Math.hypot(e.clientX - cx, e.clientY - cy);
+    const reach = r.width * 0.95;               // activation radius
+    gazeProximity = clamp(1 - (dist - reach * 0.45) / (reach * 0.55), 0, 1);
+    lastPointerMove = performance.now();
+    followX.set(nx * 15 * gazeProximity);       // up to ±15 (eyeball rx 30)
+    followY.set(ny * 14 * gazeProximity);       // up to ±14 (eyeball ry 38)
+  }, { passive: true });
+
+  /* pointer parked near BugBot -> curious */
+  let hover = { x: -999, y: -999, t: 0 };
+  let hoverCurious = false;
+  window.addEventListener('pointermove', (e) => {
+    if (Math.hypot(e.clientX - hover.x, e.clientY - hover.y) > 9) {
+      hover = { x: e.clientX, y: e.clientY, t: performance.now() };
+      hoverCurious = false;
+    }
+  }, { passive: true });
+  setInterval(() => {
+    if (!orbWrap || hoverCurious) return;
+    const now = performance.now();
+    if (now - hover.t < 700) return;                 // must stay still a while
+    if (orbWrap.dataset.mood === 'angry' || orbWrap.dataset.mood === 'dizzy') return;
+    const r = orbWrap.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    if (Math.hypot(hover.x - cx, hover.y - cy) > r.width * 0.9) return;
+    hoverCurious = true;
+    lastInteraction = now;
+    setMood('happy');
+    playExpression(4, 1700);                          // curious, pupils already track the pointer
+    // curious blink aimed at the pointer (pupils stay locked on cursor)
+    const l0 = openL.target, r0 = openR.target;
+    openL.set(0.06); openR.set(0.06);
+    setTimeout(() => { openL.set(l0); openR.set(r0); }, 130);
+    setTimeout(() => {
+      if (!hoverCurious) return;
+      openL.set(0.08); openR.set(0.08);
+      setTimeout(() => { openL.set(l0); openR.set(r0); }, 120);
+    }, 620);
+  }, 220);
+
+  /* natural blinks: 5-15s interval when ignored */
+  function scheduleBlink() {
+    setTimeout(() => {
+      // while reading, the dedicated reading-blink timer handles blinks
+      if (!(document.body.classList.contains('modal-open'))) {
+        const l0 = openL.target, r0 = openR.target;
+        openL.set(0.05); openR.set(0.05);
+        setTimeout(() => { openL.set(l0); openR.set(r0); }, 95 + Math.random() * 65);
+      }
+      scheduleBlink();
+    }, isIdleTarget());
+  }
+  function isIdleTarget() {
+    return (performance.now() - lastInteraction > 6000)
+      ? 5000 + Math.random() * 10000
+      : 2400 + Math.random() * 3200;
+  }
+  scheduleBlink();
 
   /* ---------- card tilt springs ---------- */
   const cardStates = $$('.tool-card').map((card) => {
@@ -456,6 +582,10 @@
     shell.setAttribute('aria-hidden', 'false');
     document.body.classList.add('modal-open');
     burstAt(innerWidth / 2, innerHeight / 2, 55, 0.6);
+    // BugBot reads along: focused expression, hold until modal closes
+    if (orbWrap) orbWrap.dataset.mood = 'reading';
+    playExpression(25, 1e9);              // focused: half-open, steady eyes
+    startReadingBlink();
   }
 
   function closeModal() {
@@ -464,6 +594,61 @@
     shell.classList.remove('open');
     shell.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('modal-open');
+    // release reading state back to normal behavior
+    if (orbWrap) orbWrap.dataset.mood = 'happy';
+    holdingUntil = performance.now() + 700;
+    stopReadingBlink();
+  }
+
+  /* reading blink: 5-15s random, gentle single blink */
+  let readingBlinkTimer = null;
+  function startReadingBlink() {
+    stopReadingBlink();
+    const tick = () => {
+      readingBlinkTimer = setTimeout(() => {
+        if (!document.body.classList.contains('modal-open')) return;
+        const l0 = openL.target, r0 = openR.target;
+        openL.set(0.06); openR.set(0.06);
+        setTimeout(() => { openL.set(l0); openR.set(r0); }, 120 + Math.random() * 60);
+        tick();
+      }, 5000 + Math.random() * 10000);
+    };
+    tick();
+  }
+  function stopReadingBlink() {
+    if (readingBlinkTimer) { clearTimeout(readingBlinkTimer); readingBlinkTimer = null; }
+  }
+
+  /* ---------- easter egg: GitHub link -> BugBot celebrates + confetti,
+       then (and only then) navigate to GitHub ---------- */
+  const ghLink = $('a[href="https://github.com/BugDealer996"]');
+  if (ghLink) {
+    ghLink.addEventListener('click', (e) => {
+      e.preventDefault();
+      const href = ghLink.href;
+      if (reduced) { window.open(href, '_blank', 'noopener'); return; }
+
+      // open the tab within the user gesture (avoids popup blockers),
+      // but keep it blank until the celebration finishes
+      let tab = null;
+      try { tab = window.open('about:blank', '_blank'); } catch (_) {}
+
+      if (orbWrap) orbWrap.dataset.mood = 'celebrate';
+      playExpression(15, 3000);                       // celebrate face
+
+      const rect = orbWrap ? orbWrap.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
+      const ox = rect.left + rect.width / 2;
+      const oy = rect.top + rect.height / 2 + 20;
+      shootConfetti(ox, oy);
+      setTimeout(() => shootConfetti(ox - 70, oy + 30), 220);
+      setTimeout(() => shootConfetti(ox + 70, oy + 30), 420);
+      setTimeout(() => { if (orbWrap) orbWrap.dataset.mood = 'happy'; }, 1900);
+
+      setTimeout(() => {
+        if (tab && !tab.closed) { try { tab.location.href = href; } catch (_) { tab = null; } }
+        if (!tab) window.open(href, '_blank', 'noopener');
+      }, 1900);
+    });
   }
 
   $('#modal-close').addEventListener('click', closeModal);
@@ -569,14 +754,48 @@
     if (particles.length > 420) particles.splice(0, particles.length - 420);
   }
 
+  /* confetti: rotating paper ribbons with gravity + flutter */
+  const CONFETTI_COLORS = ['#5b6cff', '#ffc233', '#ff6b8a', '#38c9a0', '#8a6bff', '#4ec5ff'];
+  function shootConfetti(originX, originY) {
+    if (reduced) return;
+    const n = 150;
+    for (let i = 0; i < n; i++) {
+      const angle = rand(-Math.PI * 0.92, -Math.PI * 0.08);  // wide upward fan
+      const speed = rand(8, 18);
+      particles.push({
+        x: originX + rand(-40, 40),
+        y: originY + rand(-12, 12),
+        vx: Math.cos(angle) * speed + rand(-2, 2),
+        vy: Math.sin(angle) * speed,
+        size: rand(7, 14),
+        alpha: 1,
+        life: rand(180, 280),
+        maxLife: 280,
+        ambient: false,
+        confetti: true,
+        color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
+        rot: Math.random() * Math.PI * 2,
+        vr: rand(-0.28, 0.28),
+        sway: Math.random() * Math.PI * 2,
+        swayV: rand(0.05, 0.12)
+      });
+    }
+    if (particles.length > 800) particles.splice(0, particles.length - 800);
+  }
+
   function stepParticles() {
     ctx.clearRect(0, 0, innerWidth, innerHeight);
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       // gravity + air drag: a real projectile arc
-      p.vy += 0.028;
-      p.vx *= 0.988;
-      p.vy *= 0.988;
+      p.vy += p.confetti ? 0.12 : 0.028;
+      p.vx *= p.confetti ? 0.99 : 0.988;
+      p.vy *= p.confetti ? 0.995 : 0.988;
+      if (p.confetti) {
+        p.rot += p.vr;
+        p.sway += p.swayV;
+        p.vx += Math.sin(p.sway) * 0.06;   // fluttering drift
+      }
 
       // pointer acts as a soft attractor
       const dx = pointer.x - p.x;
@@ -602,10 +821,23 @@
       }
 
       const fade = p.ambient ? 1 : clamp(p.life / p.maxLife, 0, 1);
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(91,108,255,${(p.alpha * fade * 0.55).toFixed(3)})`;
-      ctx.fill();
+      if (p.confetti) {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.globalAlpha = fade;
+        ctx.fillStyle = p.color;
+        // perspective squash as the ribbon spins
+        const w = p.size * (0.35 + 0.65 * Math.abs(Math.cos(p.sway)));
+        ctx.fillRect(-w / 2, -p.size * 0.42, w, p.size * 0.72);
+        ctx.restore();
+        ctx.globalAlpha = 1;
+      } else {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(91,108,255,${(p.alpha * fade * 0.55).toFixed(3)})`;
+        ctx.fill();
+      }
     }
   }
 
@@ -620,19 +852,52 @@
       ring.style.transform = `translate3d(${ringX.step()}px, ${ringY.step()}px, 0)`;
     }
 
-    // orb breathing + pointer tilt
+    // orb breathing + pointer tilt, or docked fixed on right side
     if (orbWrap) {
       const breathe = Math.sin(t * 1.1) * 6;
       const wobble = now < dizzyUntil ? Math.sin(t * 16) * 4.5 : 0;
-      orbWrap.style.transform = `translate3d(${orbX.step().toFixed(2)}px, ${(orbY.step() + breathe).toFixed(2)}px, 0) rotate(${(orbX.value * 0.35 + wobble).toFixed(2)}deg)`;
+      if (orbWrap.dataset.docked === 'true') {
+        const dockY = Math.sin(t * 1.3) * 5;
+        orbWrap.style.transform = `translate3d(0, ${dockY.toFixed(2)}px, 0) rotate(${wobble.toFixed(2)}deg)`;
+      } else {
+        orbWrap.style.transform = `translate3d(${orbX.step().toFixed(2)}px, ${(orbY.step() + breathe).toFixed(2)}px, 0) rotate(${(orbX.value * 0.35 + wobble).toFixed(2)}deg)`;
+      }
     }
-    const happyEyes = $('.happy-eyes');
-    if (happyEyes) happyEyes.style.transform = `translate(${(eyeX.value * 1.4).toFixed(2)}px, ${(eyeY.value * 0.9).toFixed(2)}px)`;
-    if (eyes) {
-      const eyeS = eyeScale.step();
-      const eyeB = blink.step();
-      eyes.style.transform = `translate(${(eyeX.step() * 1.6).toFixed(2)}px, ${(eyeY.step() * 1.2).toFixed(2)}px) scale(${eyeS.toFixed(3)}, ${(eyeS * eyeB).toFixed(3)})`;
+    // BugBot eyes: blink via eyeball ry, pupil follows pointer, never squashed
+    {
+      const ol = clamp(openL.step(), 0.04, 1.3);
+      const orr = clamp(openR.step(), 0.04, 1.3);
+      const ryL = OPEN_RY * ol;
+      const ryR = OPEN_RY * orr;
+      eL.ball.setAttribute('ry', ryL.toFixed(2));
+      eL.rim.setAttribute('ry', ryL.toFixed(2));
+      eL.clip.setAttribute('ry', ryL.toFixed(2));
+      eR.ball.setAttribute('ry', ryR.toFixed(2));
+      eR.rim.setAttribute('ry', ryR.toFixed(2));
+      eR.clip.setAttribute('ry', ryR.toFixed(2));
+
+      const ps = clamp(pupilScale.step(), 0.6, 1.35);
+      const tx = tilt.step();
+      const sy = eyeShiftY.step();
+
+      // pointer gaze only when near BugBot; expression gaze takes over when far
+      const exprWeight = 1 - gazeProximity;
+      const gx = clamp(gazeX.value, -12, 12) * exprWeight + followX.step();
+      const gy = clamp(gazeY.value, -12, 12) * exprWeight + followY.step();
+      const maxX = 15;                                    // eyeball rx 30, iris r 15
+      const maxY = Math.max(2, Math.min(ryL, ryR) - 17);   // shrink range when squinting
+      const px = clamp(gx, -maxX, maxX);
+      const py = clamp(gy, -maxY, maxY);
+
+      if (eL.look) eL.look.style.transform = `translateY(${sy.toFixed(2)}px) rotate(${tx.toFixed(2)}deg)`;
+      if (eR.look) eR.look.style.transform = `translateY(${sy.toFixed(2)}px) rotate(${(-tx).toFixed(2)}deg)`;
+      if (eL.pupil) eL.pupil.style.transform = `translate(${px.toFixed(2)}px, ${py.toFixed(2)}px) scale(${ps.toFixed(3)})`;
+      if (eR.pupil) eR.pupil.style.transform = `translate(${px.toFixed(2)}px, ${py.toFixed(2)}px) scale(${ps.toFixed(3)})`;
     }
+
+    // dizzy stars spin faster
+    const starOrbit = $('#star-orbit');
+    if (starOrbit) starOrbit.style.animationDuration = (now < dizzyUntil) ? '0.55s' : '1.1s';
 
     // cards
     cardStates.forEach((s) => {

@@ -6,7 +6,7 @@
   <meta name="description" content="五个本地优先的 AI 效率插件：省额度、净输入、留痕迹、快传输、防重复。" />
   <title>AI TOOLKIT · 让每一次 AI 交互更轻</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="styles.css?v=7" />
+  <link rel="stylesheet" href="styles.css?v=10" />
 </head>
 <body>
   <!-- SVG 滤镜定义：液态玻璃的折射、扰动与镜面高光全部由 SVG 完成，不使用 CSS backdrop-filter -->
@@ -42,10 +42,22 @@
         <stop offset="72%" stop-color="#dfe5f0" stop-opacity="0.7" />
         <stop offset="100%" stop-color="#c9d2e2" stop-opacity="0" />
       </radialGradient>
-      <radialGradient id="eye-fill" cx="36%" cy="30%" r="70%">
+      <radialGradient id="eye-fill" cx="40%" cy="28%" r="78%">
         <stop offset="0%" stop-color="#ffffff" />
-        <stop offset="100%" stop-color="#dbe2ee" />
+        <stop offset="58%" stop-color="#f4f7fc" />
+        <stop offset="100%" stop-color="#cdd7e8" />
       </radialGradient>
+      <radialGradient id="iris-grad" cx="38%" cy="30%" r="72%">
+        <stop offset="0%" stop-color="#8798b8" />
+        <stop offset="52%" stop-color="#3d4c68" />
+        <stop offset="100%" stop-color="#1a2233" />
+      </radialGradient>
+      <linearGradient id="iris-top" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#0f1520" stop-opacity="0.55" />
+        <stop offset="40%" stop-color="#0f1520" stop-opacity="0" />
+      </linearGradient>
+      <clipPath id="eye-clip-l"><ellipse id="eye-clip-ell-l" cx="158" cy="170" rx="30" ry="38" /></clipPath>
+      <clipPath id="eye-clip-r"><ellipse id="eye-clip-ell-r" cx="262" cy="170" rx="30" ry="38" /></clipPath>
     </defs>
   </svg>
 
@@ -91,20 +103,47 @@
         <div class="orb-wrap" aria-hidden="true">
           <svg class="hero-orb" viewBox="0 0 420 420" role="img">
             <circle cx="210" cy="210" r="158" fill="url(#orb-body)" filter="url(#liquid-orb)" />
+            <!-- BugBot 的眼睛：眼白高度 = 椭圆 ry；瞳孔是独立正圆，被 clipPath 裁切在眼白内。
+                 眯眼只缩小 ry，瞳孔随之被裁切露出一条，但形状始终是圆，绝不被压扁。 -->
             <g class="eyes">
               <g class="eye eye-l">
-                <ellipse class="eyeball" cx="158" cy="170" rx="30" ry="43" fill="url(#eye-fill)" />
-                <g class="pupil-group">
-                  <circle class="pupil" cx="158" cy="178" r="10" />
-                  <circle class="shine" cx="154" cy="173" r="3.2" />
+                <g class="eye-look">
+                  <ellipse class="eyeball" id="eyeball-l" cx="158" cy="170" rx="30" ry="38" fill="url(#eye-fill)" />
+                  <g clip-path="url(#eye-clip-l)">
+                    <g class="pupil-group" id="pupil-l">
+                      <circle class="iris" cx="158" cy="170" r="15" />
+                      <circle class="iris-shade" cx="158" cy="170" r="15" fill="url(#iris-top)" />
+                      <circle class="pupil" cx="158" cy="170" r="7.6" />
+                      <circle class="shine shine-main" cx="153" cy="164" r="4.6" />
+                      <circle class="shine shine-sub" cx="163.5" cy="176" r="2.1" />
+                    </g>
+                  </g>
+                  <ellipse class="eye-rim" id="eye-rim-l" cx="158" cy="170" rx="30" ry="38" />
                 </g>
               </g>
               <g class="eye eye-r">
-                <ellipse class="eyeball" cx="262" cy="170" rx="30" ry="43" fill="url(#eye-fill)" />
-                <g class="pupil-group">
-                  <circle class="pupil" cx="262" cy="178" r="10" />
-                  <circle class="shine" cx="258" cy="173" r="3.2" />
+                <g class="eye-look">
+                  <ellipse class="eyeball" id="eyeball-r" cx="262" cy="170" rx="30" ry="38" fill="url(#eye-fill)" />
+                  <g clip-path="url(#eye-clip-r)">
+                    <g class="pupil-group" id="pupil-r">
+                      <circle class="iris" cx="262" cy="170" r="15" />
+                      <circle class="iris-shade" cx="262" cy="170" r="15" fill="url(#iris-top)" />
+                      <circle class="pupil" cx="262" cy="170" r="7.6" />
+                      <circle class="shine shine-main" cx="257" cy="164" r="4.6" />
+                      <circle class="shine shine-sub" cx="267.5" cy="176" r="2.1" />
+                    </g>
+                  </g>
+                  <ellipse class="eye-rim" id="eye-rim-r" cx="262" cy="170" rx="30" ry="38" />
                 </g>
+              </g>
+            </g>
+
+            <!-- 头晕：头顶金黄星星转圈 -->
+            <g class="dizzy-stars" id="dizzy-stars" aria-hidden="true">
+              <g class="star-orbit" id="star-orbit">
+                <g class="star" transform="translate(184 37) scale(0.9)"><path d="M0 -12 C1.6 -3 3 -1.6 12 0 C3 1.6 1.6 3 0 12 C-1.6 3 -3 1.6 -12 0 C-3 -1.6 -1.6 -3 0 -12 Z" /></g>
+                <g class="star" transform="translate(210 22) scale(1.15)"><path d="M0 -12 C1.6 -3 3 -1.6 12 0 C3 1.6 1.6 3 0 12 C-1.6 3 -3 1.6 -12 0 C-3 -1.6 -1.6 -3 0 -12 Z" /></g>
+                <g class="star" transform="translate(236 37) scale(0.9)"><path d="M0 -12 C1.6 -3 3 -1.6 12 0 C3 1.6 1.6 3 0 12 C-1.6 3 -3 1.6 -12 0 C-3 -1.6 -1.6 -3 0 -12 Z" /></g>
               </g>
             </g>
           </svg>
@@ -256,6 +295,6 @@
     <span data-i18n="presentLabel">演示模式</span><span id="present-step">01 / 03</span><span data-i18n="presentHint">← → 切换 · P 退出</span>
   </div>
 
-  <script src="app.js?v=7"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>
