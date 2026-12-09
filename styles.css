@@ -361,7 +361,8 @@ body.cursor-ready .cursor-dot { opacity: 1; }
 .orb-wrap[data-docked="true"] {
   position: fixed;
   top: auto;
-  bottom: clamp(18px, 4vh, 44px);
+  /* 抬高停靠位置，让球体完全离开页脚 GitHub 链接区域 */
+  bottom: clamp(92px, 13vh, 132px);
   right: clamp(14px, 2vw, 32px);
   left: auto;
   width: clamp(104px, 11vw, 150px);
@@ -601,6 +602,15 @@ body.modal-open .hero-visual {
 .footer-brand { display: flex; align-items: center; gap: 9px; font-size: 11px; font-weight: 750; letter-spacing: 0.14em; color: var(--ink); }
 .site-footer p { margin: 0; }
 .site-footer a { color: var(--ink); border-bottom: 1px solid var(--line-2); padding-bottom: 2px; }
+/* GitHub 链接始终高于停靠的 BugBot，任何位置都能点到；
+   增加热区让文字边缘与行间也稳定命中 */
+.site-footer a[href*="github.com"] {
+  position: relative;
+  z-index: 200;
+  display: inline-block;
+  padding: 6px 8px 8px;
+  margin: -6px -8px -8px;
+}
 
 /* ---------- modal window ---------- */
 
