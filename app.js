@@ -239,7 +239,11 @@
     shakeUntil = 0;
     wakingUntil = 0;
     if (orbWrap) orbWrap.dataset.mood = 'dizzy';
-    playExpression('dizzy', DIZZY_MS);     // 头晕：双眼紧闭、白点消失（GrokBot confused 闭眼）
+    // GrokBot 序列：blocked 难受前奏 → 双眼紧闭 → shake 甩头 → waking 苏醒
+    playExpression('blocked', 420);
+    setTimeout(() => {
+      if (orbWrap && orbWrap.dataset.mood === 'dizzy') playExpression('dizzy', DIZZY_MS - 420);
+    }, 420);
   }
 
   window.addEventListener('pointermove', (e) => {
@@ -441,12 +445,22 @@
     shake:         [0.58, 0.58, 0,    0,   0.92, 18,   0]
   };
 
-  /* 场景池：每个场景用哪组状态，按 grok 的种子化洗牌轮换 */
-  const ARRIVAL_POOL = ['happy', 'excited', 'laughing', 'humming'];
-  const READING_POOL = ['reading', 'working', 'coding', 'running', 'computing', 'controlling'];
+  /* 场景池：53 个状态全部有归属，按 grok 种子化洗牌轮换，同一池抽完再洗。
+     工作态(reading/streaming/loading/sending/uploading…) 归阅读场景；
+     困倦/关机(sleeping/powering-down/angry/failed) 归久不理场景；
+     品牌态(logo/showcase/turntable) 归演示模式与 logo 点击；
+     dragging 归弹窗拖拽；blocked 归头晕前奏；finished 归庆祝收尾。 */
+  const ARRIVAL_POOL = ['happy', 'excited', 'laughing', 'humming', 'bouncing', 'spawning', 'showcase'];
+  const READING_POOL = ['reading', 'working', 'coding', 'running', 'computing', 'controlling',
+                        'streaming', 'progress', 'loading', 'dictating', 'sending',
+                        'receiving', 'uploading', 'writing', 'notifying'];
   const IDLE_POOL = ['idle', 'listening', 'thinking', 'humming', 'curious',
                      'playful', 'proud', 'approving', 'shy', 'confused',
-                     'waiting', 'searching', 'sad', 'drowsy', 'orbit', 'radar'];
+                     'waiting', 'searching', 'sad', 'drowsy', 'orbit', 'radar',
+                     'turntable', 'showcase', 'alerting'];
+  const BORED_POOL = ['sad', 'drowsy', 'bored', 'scared',
+                      'angry', 'failed', 'sleeping', 'powering-down'];
+  const TEASE_POOL = ['curious', 'playful', 'shy', 'suspicious', 'alerting'];
   let holdingUntil = 0;
   let scene = 'arrival';           // arrival | reading | idle
 
@@ -551,8 +565,7 @@
     }
   }, { passive: true });
 
-  /* 状态机：头晕→甩头→苏醒→idle；太久不理→无聊组(sad/drowsy/bored/scared) */
-  const BORED_POOL = ['sad', 'drowsy', 'bored', 'scared'];
+  /* 状态机：头晕→甩头→苏醒→idle；太久不理→无聊组(含生气/困倦/关机) */
   setInterval(() => {
     if (!orbWrap) return;
     const mood = orbWrap.dataset.mood;
@@ -628,8 +641,7 @@
     followY.set(ny * 14 * gazeProximity);       // up to ±14 (eyeball ry 38)
   }, { passive: true });
 
-  /* pointer playing near BugBot -> curious / playful / shy */
-  const TEASE_POOL = ['curious', 'playful', 'shy'];
+  /* pointer playing near BugBot -> curious / playful / shy / suspicious / alerting */
   let hover = { x: -999, y: -999, t: 0 };
   let hoverCurious = false;
   window.addEventListener('pointermove', (e) => {
@@ -719,6 +731,7 @@
     $('#modal-url').textContent = `toolkit.local / ${p.name.toLowerCase().replace(/\s+/g, '-')}`;
     $('#modal-go').href = p.url;
     $('#modal-dots').innerHTML = plugins.map((_, i) => `<i class="${i === activeIndex ? 'active' : ''}"></i>`).join('');
+    checkAllUnlocked();   // 彩蛋③：五卡全解锁
   }
 
   function openModal(index) {
@@ -735,6 +748,7 @@
     scene = 'reading';
     spinCharge = 0;
     playExpression('reading', 2400);
+    checkModalToggle();   // 彩蛋⑥：快速开关弹窗
     startReadingBlink();
     // 阅读时缩小停靠到右下角，浮在弹窗之上但不挡正文
     setDock('true');
@@ -793,8 +807,9 @@
       try { tab = window.open('about:blank', '_blank'); } catch (_) {}
 
       if (orbWrap) orbWrap.dataset.mood = 'celebrate';
-      playExpression('celebrate', 1400);              // 庆祝：happy 弯眼
-      setTimeout(() => playExpression('proud', 1600), 1150);  // 随后得意
+      playExpression('celebrate', 1150);              // 庆祝：happy 弯眼
+      setTimeout(() => playExpression('proud', 800), 1000);    // 得意
+      setTimeout(() => playExpression('finished', 700), 1750); // 完成：GrokBot finished 收尾
 
       const rect = orbWrap ? orbWrap.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
       const ox = rect.left + rect.width / 2;
@@ -809,6 +824,99 @@
         if (!tab) window.open(href, '_blank', 'noopener');
       }, 1900);
     });
+  }
+
+  /* ---------- 六个小彩蛋（全部隐藏，不添加任何可见提示，保持极简） ----------
+     ① GitHub 庆祝（上方）  ② Logo 三连点  ③ 5 张卡片全解锁
+     ④ 快速连点语言开关    ⑤ Konami 秘技(↑↑↓↓←→←→)  ⑥ 连续打开/关闭弹窗
+     每个彩蛋都有专属 GrokBot 状态序列 + 粒子/彩带反馈。 */
+  function orbCenter() {
+    const r = orbWrap ? orbWrap.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
+  function eggCelebrate(seq, confetti = true, keepMood = false) {
+    if (!keepMood && orbWrap) orbWrap.dataset.mood = 'celebrate';
+    seq.forEach(([name, at, hold]) => setTimeout(() => playExpression(name, hold), at));
+    if (confetti && !reduced) {
+      const c = orbCenter();
+      shootConfetti(c.x, c.y);
+      setTimeout(() => shootConfetti(c.x - 80, c.y + 30), 200);
+      setTimeout(() => shootConfetti(c.x + 80, c.y + 30), 400);
+    }
+    if (!keepMood) setTimeout(() => { if (orbWrap) orbWrap.dataset.mood = 'happy'; }, 2100);
+  }
+
+  // ② Logo 三连点 → showcase 旋转展示 + turntable + 星光（不拦截 logo 回顶部）
+  let logoClicks = 0, logoTimer = 0;
+  $$('.brand-mark').forEach((mark) => {
+    mark.addEventListener('click', () => {
+      logoClicks++;
+      clearTimeout(logoTimer);
+      logoTimer = setTimeout(() => { logoClicks = 0; }, 900);
+      if (logoClicks >= 3) {
+        logoClicks = 0;
+        playExpression('showcase', 700);
+        setTimeout(() => playExpression('turntable', 700), 650);
+        setTimeout(() => playExpression('logo', 700), 1300);
+        if (!reduced) { const c = orbCenter(); burstAt(c.x, c.y, 90, 0.9); }
+      }
+    });
+  });
+
+  // ③ 5 张卡片全部打开过 → finished 全解锁彩蛋 + 金色粒子
+  const visitedCards = new Set();
+  let allUnlocked = false;
+  function checkAllUnlocked() {
+    if (allUnlocked) return;
+    visitedCards.add(activeIndex);
+    if (visitedCards.size === plugins.length) {
+      allUnlocked = true;
+      eggCelebrate([['excited', 0, 700], ['proud', 650, 700], ['finished', 1300, 900]], true, true);
+    }
+  }
+
+  // ④ 语言开关快速连点 5 次 → confused → proud（"被你发现了"）
+  let langClicks = 0, langTimer = 0;
+  [$('#lang-zh'), $('#lang-en')].forEach((btn) => {
+    if (!btn) return;
+    btn.addEventListener('click', () => {
+      langClicks++;
+      clearTimeout(langTimer);
+      langTimer = setTimeout(() => { langClicks = 0; }, 1000);
+      if (langClicks >= 5) {
+        langClicks = 0;
+        playExpression('confused', 600);
+        setTimeout(() => playExpression('proud', 900), 550);
+        if (!reduced) { const c = orbCenter(); burstAt(c.x, c.y, 60, 0.7); }
+      }
+    });
+  });
+
+  // ⑤ Konami 秘技 ↑↑↓↓←→←→ → celebrate 全套 + 满屏彩带
+  const KONAMI = ['ArrowUp','ArrowUp','ArrowDown','ArrowDown','ArrowLeft','ArrowRight','ArrowLeft','ArrowRight'];
+  let konamiPos = 0;
+  window.addEventListener('keydown', (e) => {
+    if (e.key === KONAMI[konamiPos]) {
+      konamiPos++;
+      if (konamiPos === KONAMI.length) {
+        konamiPos = 0;
+        eggCelebrate([['surprised', 0, 500], ['celebrate', 450, 900], ['finished', 1300, 900]], true);
+      }
+    } else {
+      konamiPos = e.key === KONAMI[0] ? 1 : 0;
+    }
+  });
+
+  // ⑥ 弹窗快速开关 3 次 → alerting 警觉 + bouncing
+  let modalToggles = 0, modalToggleTimer = 0;
+  function checkModalToggle() {
+    modalToggles++; clearTimeout(modalToggleTimer);
+    modalToggleTimer = setTimeout(() => { modalToggles = 0; }, 1800);
+    if (modalToggles >= 3) {
+      modalToggles = 0;
+      playExpression('alerting', 500);
+      setTimeout(() => playExpression('bouncing', 700), 450);
+    }
   }
 
   $('#modal-close').addEventListener('click', closeModal);
@@ -835,6 +943,7 @@
     dragStart = { x: e.clientX, y: e.clientY, mx: modalX.value, my: modalY.value };
     lastMove = { x: e.clientX, y: e.clientY, t: performance.now() };
     dragVelocity = { x: 0, y: 0 };
+    playExpression('dragging', 1e9);       // 拖拽时 BugBot 跟着较劲
     titlebar.setPointerCapture(e.pointerId);
   });
   titlebar.addEventListener('pointermove', (e) => {
@@ -857,6 +966,8 @@
     modalX.set(0); modalY.set(0);
     modalX.velocity += dragVelocity.x;
     modalY.velocity += dragVelocity.y;
+    // 松手：drag 状态收尾，回到阅读表情
+    playExpression(drawFrom(READING_POOL, 'reading'), 2000);
   }
   titlebar.addEventListener('pointerup', endDrag);
   titlebar.addEventListener('pointercancel', endDrag);
