@@ -380,7 +380,11 @@ body.modal-open .hero-visual {
   transform: none;
   z-index: 140;
 }
-.hero-orb { width: 100%; height: 100%; overflow: visible; }
+/* 球形本体可点击：SVG 默认 visiblePainted，只有圆/眼睛响应，
+   透明方形区域仍穿透到 footer 链接。点击冒泡到 hero-visual -> 打开对话气泡。
+   弹窗打开时 orb-wrap 虽为 pointer-events:none，此处显式 auto 覆盖继承值，
+   点击落在球上不再穿透到 modal-backdrop（否则弹窗会被误关）。 */
+.hero-orb { width: 100%; height: 100%; overflow: visible; pointer-events: auto; cursor: pointer; }
 .orb-inner { opacity: 0.55; }
 .eyes { transform-box: view-box; transform-origin: 210px 170px; will-change: transform; }
 .eye, .eye-look, .pupil-group { transform-box: view-box; will-change: transform; }

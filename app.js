@@ -226,6 +226,14 @@
   let dizzyUntil = 0;                 // 头晕结束时刻
   let shakeUntil = 0;                 // 甩头结束时刻
   let wakingUntil = 0;                // 苏醒结束时刻
+  /* 庆祝转圈：整颗球绕垂直轴旋转，眼睛随球转到侧面/背面（参考 GrokBot celebrate）。
+     纯 CSS transform，不改动球体/眼睛结构，不产生 3D 凸出。 */
+  const CELEBRATE_SPIN_MS = 3000;     // 转 2 圈的总时长
+  let celebrateSpinFrom = 0;          // 起始时刻，0 = 未旋转
+  function startCelebrateSpin() {
+    if (typeof reduced !== 'undefined' && reduced) return;
+    celebrateSpinFrom = performance.now();
+  }
   const DIZZY_MS = 2200;              // blocked 难受表情持续
   const SHAKE_MS = 900;               // 甩头特效持续
   const WAKING_MS = 1600;             // waking 苏醒 → idle（与原版一致）
@@ -832,6 +840,8 @@
       const oy = rect.top + rect.height / 2 + 20;
 
       if (orbWrap) orbWrap.dataset.mood = 'celebrate';
+      // 庆祝：整颗球绕垂直轴转 2 圈（参考表情库 celebrate 动效），眼睛随球旋转
+      startCelebrateSpin();
       // 全程以 celebrate（happy 弯眼笑，见 GrokBot 参考图）为主，穿插得意与收尾
       playExpression('celebrate', 3400);
       setTimeout(() => playExpression('proud', 650), 1300);
@@ -865,6 +875,7 @@
   }
   function eggCelebrate(seq, confetti = true, keepMood = false) {
     if (!keepMood && orbWrap) orbWrap.dataset.mood = 'celebrate';
+    startCelebrateSpin();   // 所有庆祝彩蛋统一转圈
     seq.forEach(([name, at, hold]) => setTimeout(() => playExpression(name, hold), at));
     if (confetti && !reduced) {
       const c = orbCenter();
@@ -1163,6 +1174,17 @@
         wobble = Math.sin(t * 26) * 15 * p;                     // 摆头旋转
         shakeX = Math.sin(t * 22) * 26 * p;                     // 左右位移
       }
+      // 庆祝转圈：绕垂直轴转 2 圈，眼睛随球转到侧面/背面
+      let spinY = 0;
+      if (celebrateSpinFrom) {
+        const sp = clamp((now - celebrateSpinFrom) / CELEBRATE_SPIN_MS, 0, 1);
+        if (sp >= 1) celebrateSpinFrom = 0;
+        else {
+          const e = sp < 0.5 ? 4 * sp * sp * sp : 1 - Math.pow(-2 * sp + 2, 3) / 2;
+          spinY = e * 720;
+        }
+      }
+      const spin = spinY ? `perspective(900px) rotateY(${spinY.toFixed(2)}deg) ` : '';
       // FLIP 补间：dock 切换时从旧位置/尺寸平滑过渡（ease-out）
       let ax = 0, ay = 0, asc = 1;
       if (dockAnim.active) {
@@ -1175,9 +1197,9 @@
       }
       if (orbWrap.dataset.docked === 'true') {
         const dockY = Math.sin(t * 1.3) * 5;
-        orbWrap.style.transform = `translate3d(${(shakeX + ax).toFixed(2)}px, ${(dockY + ay).toFixed(2)}px, 0) rotate(${wobble.toFixed(2)}deg) scale(${asc.toFixed(3)})`;
+        orbWrap.style.transform = `translate3d(${(shakeX + ax).toFixed(2)}px, ${(dockY + ay).toFixed(2)}px, 0) ${spin}rotate(${wobble.toFixed(2)}deg) scale(${asc.toFixed(3)})`;
       } else {
-        orbWrap.style.transform = `translate3d(${(orbX.step() + shakeX + ax).toFixed(2)}px, ${(orbY.step() + breathe + ay).toFixed(2)}px, 0) rotate(${(orbX.value * 0.35 + wobble).toFixed(2)}deg) scale(${asc.toFixed(3)})`;
+        orbWrap.style.transform = `translate3d(${(orbX.step() + shakeX + ax).toFixed(2)}px, ${(orbY.step() + breathe + ay).toFixed(2)}px, 0) ${spin}rotate(${(orbX.value * 0.35 + wobble).toFixed(2)}deg) scale(${asc.toFixed(3)})`;
       }
     }
     // BugBot eyes: GrokBot 眨眼引擎接管开合；瞳孔只平移、永不被压扁
