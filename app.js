@@ -1394,10 +1394,9 @@
      API: Vercel serverless (DeepSeek)，Key 仅在服务端环境变量。
      ============================================================ */
   (function initBugBotChat() {
-    // 部署 Vercel 后，把下面这行替换成你的函数地址，例如：
-    //   const CHAT_API = 'https://bugbot-api.vercel.app/api/chat';
-    // 未替换前（占位符）会自动走本地知识兜底，对话依然可用，只是不走 DeepSeek。
-    const CHAT_API = '__CHAT_API_URL__';
+    // Vercel Serverless (DeepSeek)。Key 只在服务端环境变量，前端不含任何密钥。
+    // 若端点不可达，会在超时后无缝回落到本地知识兜底，对话始终可用。
+    const CHAT_API = 'https://bugbot-api.vercel.app/api/chat';
     const shell = $('#chat-shell');
     const messagesEl = $('#chat-messages');
     const statusEl = $('#chat-status');
@@ -1594,14 +1593,11 @@
 
       let reply = null;
       const apiReady = CHAT_API && CHAT_API.indexOf('__CHAT') === -1;
-      if (!apiReady) {
-        // 本地兜底留一点思考时间让动画可见，但要短，避免显得卡顿
-        await new Promise((r) => setTimeout(r, 320 + Math.random() * 220));
-      }
       if (apiReady) {
         try {
+          // 5 秒超时：端点不可达时快速回落到本地兜底，不让用户干等
           const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 28000);
+          const timer = setTimeout(() => controller.abort(), 5000);
           const resp = await fetch(CHAT_API, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -1615,11 +1611,14 @@
           }
         } catch (_) { /* 落到兜底 */ }
       }
+      if (!apiReady) {
+        // 本地兜底留一点思考时间让动画可见，但要短，避免显得卡顿
+        await new Promise((r) => setTimeout(r, 320 + Math.random() * 220));
+      }
 
-      const failed = !reply;
-      // API 未配置时用纯净的本地知识回答（不加网络错误提示，体验更自然）；
-      // API 已配置但失败时才提示网络开小差。
-      if (failed) reply = (apiReady ? ERR_TEXT[lang] + '\n' : '') + localAnswer(q, plugin);
+      // API 成功用 DeepSeek 回答；失败/未配置时用完整的本地知识兜底。
+      // 兜底答案已足够详尽，因此不显示网络错误提示，体验始终流畅自然。
+      if (!reply) reply = localAnswer(q, plugin);
 
       // streaming：逐字输出 + streaming 表情
       setStatus('streaming', TYPE_TEXT[lang]);
