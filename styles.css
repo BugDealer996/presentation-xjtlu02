@@ -125,23 +125,37 @@ body.cursor-ready .cursor-dot { opacity: 1; }
   box-shadow: 0 1px 0 var(--line);
 }
 .brand { display: inline-flex; align-items: center; gap: 10px; }
+/* BugBot logo：白色球体 + 两只黑眼白瞳，无边框 */
 .brand-mark {
-  width: 24px;
-  height: 24px;
-  border-radius: 8px;
-  background: linear-gradient(145deg, #ffffff, #e9edf6);
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 30%, #ffffff, #e7ecf7 70%, #d5ddec);
   border: 0;
-  box-shadow: none;
-  display: grid;
-  place-items: center;
-  transform: rotate(-8deg);
+  box-shadow: 0 2px 7px rgba(71, 89, 140, 0.18);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  transform: none;
 }
 .brand-mark i {
+  position: relative;
   width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #5b6cff;
-  box-shadow: 0 0 10px #5b6cff;
+  height: 9px;
+  border-radius: 4px;
+  background: #121826;
+}
+.brand-mark i::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2.6px;
+  height: 5.2px;
+  border-radius: 2px;
+  background: #ffffff;
+  transform: translate(-50%, -50%);
 }
 .brand-text { font-size: 13px; font-weight: 750; letter-spacing: 0.16em; }
 
@@ -346,9 +360,20 @@ body.cursor-ready .cursor-dot { opacity: 1; }
   right: clamp(14px, 2vw, 32px);
   left: auto;
   width: clamp(104px, 11vw, 150px);
-  z-index: 60;
+  z-index: 140;
   opacity: 0.92;
   filter: drop-shadow(0 18px 30px rgba(71, 89, 140, 0.2));
+}
+/* BugBot 永远浮在最上层（含弹窗阅读时），且不拦截弹窗交互。
+   hero-visual 的 perspective 会创建层叠上下文困住 fixed orb，需移除 */
+body.modal-open .orb-wrap {
+  z-index: 140;
+  pointer-events: none;
+}
+body.modal-open .hero-visual {
+  perspective: none;
+  transform: none;
+  z-index: 140;
 }
 .hero-orb { width: 100%; height: 100%; overflow: visible; }
 .orb-inner { opacity: 0.55; }
@@ -357,13 +382,8 @@ body.cursor-ready .cursor-dot { opacity: 1; }
 .eye-l .pupil-group, .eye-l .eye-look { transform-origin: 158px 170px; }
 .eye-r .pupil-group, .eye-r .eye-look { transform-origin: 262px 170px; }
 .eyeball { transition: none; }
-.eye-rim { fill: none; stroke: #b9c4d6; stroke-width: 1.35; opacity: 0.55; }
-.iris { fill: url(#iris-grad); }
-.iris-shade { opacity: 0.9; pointer-events: none; }
-.pupil { fill: #141b2a; }
-.shine { fill: #ffffff; }
-.shine-main { opacity: 0.98; }
-.shine-sub { opacity: 0.6; }
+.eye-rim { fill: none; stroke: rgba(9, 13, 22, 0.25); stroke-width: 1.2; }
+.pupil-white { fill: #ffffff; }
 
 /* 头晕金星 */
 .dizzy-stars { opacity: 0; transition: opacity 0.35s ease; pointer-events: none; }

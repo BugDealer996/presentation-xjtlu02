@@ -221,9 +221,25 @@
 
   let lastPointer = { x: pointer.x, y: pointer.y, t: performance.now() };
   let pointerSpeed = 0;
-  let dizzyUntil = 0;
+  let spinCharge = 0;                 // 累计高速旋转时长 (ms)
+  const SPIN_MS = 5000;               // 必须持续旋转 5 秒才头晕
+  let dizzyUntil = 0;                 // 头晕结束时刻
+  let shakeUntil = 0;                 // 甩头结束时刻
+  let wakingUntil = 0;                // 苏醒结束时刻
+  const DIZZY_MS = 2200;              // blocked 难受表情持续
+  const SHAKE_MS = 900;               // 甩头特效持续
+  const WAKING_MS = 1600;             // waking 苏醒 → idle（与原版一致）
   let lastInteraction = performance.now();
   function markInteraction() { lastInteraction = performance.now(); }
+
+  function enterDizzy(now) {
+    spinCharge = 0;
+    dizzyUntil = now + DIZZY_MS;
+    shakeUntil = 0;
+    wakingUntil = 0;
+    if (orbWrap) orbWrap.dataset.mood = 'dizzy';
+    playExpression('blocked', DIZZY_MS);   // 头晕：皱眉难受（不是金星脸）
+  }
 
   window.addEventListener('pointermove', (e) => {
     pointer.x = e.clientX;
@@ -236,10 +252,14 @@
     const dist = Math.hypot(e.clientX - lastPointer.x, e.clientY - lastPointer.y);
     const speed = dist / dt;
     pointerSpeed = lerp(pointerSpeed, speed, 0.4);
-    if (speed > 1.75 && orbWrap && orbWrap.dataset.mood !== 'dizzy') {
-      dizzyUntil = now + 1900;
-      setMood('dizzy');
-      playExpression(32, 1900);          // dizzy-face + golden stars
+
+    // 只有持续高速旋转才「充电」，停下就缓慢放电——绝不会无缘无故出星星
+    const inDizzyCycle = orbWrap && /^(dizzy|waking)$/.test(orbWrap.dataset.mood);
+    if (speed > 1.5 && !inDizzyCycle) {
+      spinCharge = Math.min(SPIN_MS, spinCharge + dt);
+      if (spinCharge >= SPIN_MS) enterDizzy(now);
+    } else if (!inDizzyCycle) {
+      spinCharge = Math.max(0, spinCharge - dt * 0.8);
     }
     markInteraction();
     lastPointer = { x: e.clientX, y: e.clientY, t: now };
@@ -300,114 +320,156 @@
   const tilt = new Spring(0, 0.12, 0.78);
   const eyeShiftY = new Spring(0, 0.12, 0.78);
 
-  /* ---------- 50 eye-only expressions ----------
-     每条 = [左眼开合, 右眼开合, 瞳孔x, 瞳孔y, 瞳孔缩放, 倾斜, 眼位y] */
-  const EXPR = [
-    [1,    1,    0,     0,    1,    0,   0],   // neutral
-    [1.12, 1.12, 0,    -2,    1.18, 0,  -1],   // excited
-    [0.32, 0.32, 0,     0,    1,    0,   1],   // laughing / happy-closed
-    [0.78, 0.78, 2,    -1,    1.05, -3,  0],   // proud
-    [1.08, 1.08, 3,     2,    1,    2,   0],   // curious
-    [1,    1,   -5,    -1,    1.1, -4,   0],   // playful
-    [0.72, 0.72, -3,    4,    0.95, 0,   2],   // shy
-    [1.22, 1.22, 0,     0,    0.7,  0,   0],   // surprised
-    [0.55, 0.55, 5,    -1,    0.9, -6,   0],   // suspicious
-    [0.48, 0.48, 0,     2,    0.92,-5,   1],   // angry
-    [0.92, 0.92, 4,    -3,    1,    4,   0],   // confused
-    [0.8,  0.8,  0,     5,    0.9,  0,   3],   // sad
-    [0.24, 0.24, 0,     3,    0.95, 0,   2],   // drowsy
-    [0.2,  0.2,  0,     2,    0.9,  0,   2],   // bored
-    [1.18, 1.18, 0,    -3,    0.7,  0,  -1],   // scared
-    [0.36, 0.36, 0,    -1,    1.1,  0,  -1],   // celebrate
-    [0.9,  0.9,  0,     0,    1.05, 0,   0],   // approving
-    [1,    1,    8,    -6,    1,    0,   0],   // orbit
-    [1,    1,   -9,     5,    1,    0,   0],   // radar
-    [0.85, 0.85, 6,     6,    1,    0,   1],   // progress
-    [0.86, 0.86,-7,    -7,    1,    8,   0],   // spinning
-    [0.9,  0.9,  7,    -6,    0.95, 0,   0],   // loading
-    [0.82, 0.82, 0,    -4,    1.02, 0,  -1],   // dictating
-    [1,    1,    11,    0,    1,    0,   0],   // sending
-    [1,    1,   -11,    0,    1,    0,   0],   // receiving
-    [0.86, 0.86, 9,    -7,    0.95, 3,  -1],   // thinking
-    [0.68, 0.68, 0,     0,    0.85, 0,   0],   // focused
-    [0.08, 1.05, 2,     0,    1,    0,   0],   // wink
-    [0.18, 0.18, 0,     3,    0.9,  0,   3],   // sleepy
-    [0.34, 0.34, 0,    -1,    1.1,  0,  -1],   // happy
-    [1.05, 1.05, 0,    -1,    1.28, 0,   0],   // love
-    [1.14, 1.14, 0,    -2,    1.3,  0,  -1],   // heart-eyes
-    [0.6,  0.6,  8,    -8,    0.8, 10,   0],   // dizzy-face
-    [1.2,  1.2,  0,     0,    0.66, 0,   0],   // frozen
-    [0.9,  0.9,  11,    2,    0.95, 0,   0],   // side-eye
-    [1.26, 1.26, 0,     0,    0.72, 0,   0],   // wide-eyed
-    [0.38, 0.38, 0,     0,    1.05, 0,   0],   // squint
-    [0.82, 0.82,-4,     4,    0.95, 2,   1],   // nervous
-    [0.26, 0.26, 0,    -2,    1.12, 0,  -1],   // giggle
-    [1.25, 1.25, 0,     1,    0.68, 0,   0],   // shocked
-    [1,    1,   -10,   -6,    1,    0,   0],   // scanning
-    [0.9,  0.9,  5,     5,    0.9,  0,   0],   // buffering
-    [0.96, 0.96, -2,    -2,    1.05, 2,   0],   // listening
-    [0.88, 0.88, 0,    -3,    1.08, 0,  -1],   // speaking
-    [0.8,  0.8,  3,     3,    0.95, 0,   1],   // waiting
-    [0.34, 0.34, 0,    -1,    1.14, 0,  -1],   // success
-    [0.5,  0.5,  0,     4,    0.8, -7,   2],   // error
-    [0.06, 0.06, 0,     0,    0.9,  0,   1],   // offline
-    [0.04, 0.04, 0,     0,    0.9,  0,   2],   // sleeping
-    [0.5,  0.5, -6,    -4,    1,    0,   0]    // daydream
-  ];
-  let exprIndex = 0;
-  let holdingUntil = 0;
+  /* ---------- 53 states: eye-only expressions ----------
+     来自 grok-recipes.json 的 53 个真实状态。9 种基础 face
+     (neutral/happy/surprised/inspecting/sad/sleepy/squinted/calm/confused)
+     组合出每个状态固定的眼神——不是随机循环，而是状态→眼神的固定映射。
+     格式 = [开合L, 开合R, 瞳X, 瞳Y, 瞳缩放, 倾斜, 眼位Y] */
+  const EXPR = {
+    /* lifecycle 17 */
+    idle:          [1,    1,    0,    0,   1,    0,   0],
+    listening:     [0.96, 0.96, 0,    0,   1.05, 0,   0],
+    thinking:      [0.75, 0.75, 4,   -3,   1,    0,  -1],
+    streaming:     [1,    1,    3,   -1,   1,    0,   0],
+    searching:     [1.12, 1.12,-5,    0,   1,    0,   0],
+    reading:       [0.82, 0.82, 2,    4,   0.95, 0,   2],
+    working:       [0.12, 0.12, 0,    0,   0.9,  0,   0],
+    coding:        [0.7,  0.7,  4,    2,   1,    0,   1],
+    running:       [1.25, 1.25, 0,    0,   0.8,  0,   0],
+    computing:     [1.15, 1.15, 0,   -2,   0.85, 8,   0],
+    controlling:   [0.55, 0.55, 0,    0,   0.85, 0,   0],
+    waiting:       [0.9,  0.9,  0,    1,   1,    0,   1],
+    blocked:       [0.3,  0.3,  0,    2,   0.95,-6,   2],
+    finished:      [0.34, 0.34, 0,   -1,   1.1,  0,  -1],
+    failed:        [0.6,  0.6,  0,    4,   0.85, 0,   3],
+    sleeping:      [0.14, 0.14, 0,    2,   0.9,  0,   2],
+    waking:        [1.3,  1.3,  0,   -2,   0.66, 0,  -1],
+    /* reaction 17 */
+    happy:         [0.34, 0.34, 0,   -1,   1.1,  0,  -1],
+    excited:       [1.15, 1.15, 0,   -2,   1.18, 0,  -1],
+    laughing:      [0.24, 0.24, 0,   -1,   1.15, 0,   0],
+    proud:         [0.78, 0.78,-2,   -2,   1.05,-3,   0],
+    curious:       [1.12, 1.12, 3,    2,   1,    2,   0],
+    playful:       [0.9,  0.9, -5,   -2,   1.1, -4,   0],
+    shy:           [0.7,  0.7, -3,    3,   0.95, 0,   2],
+    surprised:     [1.28, 1.28, 0,    0,   0.66, 0,   0],
+    suspicious:    [0.5,  0.5,  5,   -1,   0.9, -6,   0],
+    angry:         [0.44, 0.44, 0,    2,   0.92,-5,   1],
+    confused:      [0.92, 0.92, 4,   -3,   1,    4,   0],
+    sad:           [0.7,  0.7,  0,    4,   0.9,  0,   3],
+    drowsy:        [0.24, 0.24, 0,    3,   0.95, 0,   2],
+    bored:         [0.2,  0.2,  0,    2,   0.9,  0,   2],
+    scared:        [1.25, 1.25,-4,   -3,   0.68, 0,  -1],
+    celebrate:     [0.3,  0.3,  0,   -2,   1.15, 0,  -1],
+    approving:     [0.85, 0.85, 0,   -1,   1.05, 0,   0],
+    /* morph 13 */
+    orbit:         [1,    1,    8,   -6,   1,    0,   0],
+    radar:         [1,    1,   -9,    5,   1,    0,   0],
+    progress:      [0.85, 0.85, 6,    6,   1,    0,   1],
+    spawning:      [1.2,  1.2,  0,   -3,   0.72, 0,  -1],
+    loading:       [0.9,  0.9,  7,   -6,   0.95, 0,   0],
+    dictating:     [0.82, 0.82, 0,   -4,   1.02, 0,  -1],
+    sending:       [1,    1,   11,    0,   1,    0,   0],
+    receiving:     [1,    1,  -11,    0,   1,    0,   0],
+    uploading:     [0.9,  0.9,  9,   -7,   0.95, 3,  -1],
+    writing:       [0.88, 0.88, 5,    5,   1,    0,   1],
+    alerting:      [1.25, 1.25, 0,    0,   0.7,  0,   0],
+    bouncing:      [1.1,  1.1,  0,   -3,   1.1,  0,  -2],
+    'powering-down':[0.12,0.12, 0,    2,   0.9,  0,   2],
+    /* product 3 + brand 3 */
+    humming:       [0.95, 0.95, 0,    0,   1.05, 0,   0],
+    notifying:     [1.15, 1.15, 0,   -2,   0.8,  0,  -1],
+    dragging:      [1,    1,    6,    4,   1,    0,   0],
+    logo:          [1,    1,    0,    0,   1,    0,   0],
+    showcase:      [1.05, 1.05,-2,   -2,   1.12,-3,   0],
+    turntable:     [1,    1,   10,   -5,   1,    0,   0],
+    /* 甩头特效：两瞳内倾成蝴蝶结（grok 快速甩头时的样子） */
+    shake:         [0.58, 0.58, 0,    0,   0.92, 18,   0]
+  };
 
-  function applyExpression(i) {
-    const e = EXPR[i % EXPR.length];
+  /* 场景池：每个场景用哪组状态，按 grok 的种子化洗牌轮换 */
+  const ARRIVAL_POOL = ['happy', 'excited', 'laughing', 'humming'];
+  const READING_POOL = ['reading', 'working', 'coding', 'running', 'computing', 'controlling'];
+  const IDLE_POOL = ['idle', 'listening', 'thinking', 'humming', 'curious',
+                     'playful', 'proud', 'approving', 'shy', 'confused',
+                     'waiting', 'searching', 'sad', 'drowsy', 'orbit', 'radar'];
+  let holdingUntil = 0;
+  let scene = 'arrival';           // arrival | reading | idle
+
+  function applyExpression(name) {
+    const e = EXPR[name] || EXPR.idle;
     openL.set(e[0]); openR.set(e[1]);
     gazeX.set(e[2]); gazeY.set(e[3]);
     pupilScale.set(e[4]); tilt.set(e[5]); eyeShiftY.set(e[6]);
   }
-  applyExpression(0);
+  applyExpression('happy');        // 刚进来：开心
 
-  /* auto cycle: every 2.3s, when not holding an interaction mood.
-     Frozen while a modal is open (BugBot reads along, stays focused). */
+  /* 种子化洗牌：同一池抽完再洗，随机相位起播，待机永不重复 */
+  let seed = (Date.now() ^ 0x9e3779b9) >>> 0;
+  function rand01() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand01() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+  const decks = {};
+  function drawFrom(pool, key) {
+    if (!decks[key] || !decks[key].length) decks[key] = shuffle(pool);
+    return decks[key].pop();
+  }
+
+  /* 场景驱动轮换：不同场景用不同状态池，而非全局顺序循环 */
   setInterval(() => {
     const now = performance.now();
     if (now < holdingUntil) return;
-    if (document.body.classList.contains('modal-open')) return;
-    if (orbWrap && orbWrap.dataset.mood === 'angry') return;
-    if (orbWrap && orbWrap.dataset.mood === 'dizzy') return;
-    if (orbWrap && orbWrap.dataset.mood === 'reading') return;
-    exprIndex = (exprIndex + 1) % EXPR.length;
-    applyExpression(exprIndex);
-  }, 2300);
+    if (orbWrap && /^(bored|dizzy|shake|waking|celebrate)$/.test(orbWrap.dataset.mood)) return;
+    if (scene === 'reading' && !document.body.classList.contains('modal-open')) return;
+    if (scene !== 'reading' && document.body.classList.contains('modal-open')) return;
+    if (scene === 'reading') {
+      applyExpression(drawFrom(READING_POOL, 'reading'));
+      holdingUntil = now + 2600 + rand01() * 1800;
+    } else if (scene === 'arrival') {
+      applyExpression(drawFrom(ARRIVAL_POOL, 'arrival'));
+      holdingUntil = now + 2400 + rand01() * 1400;
+    } else {
+      applyExpression(drawFrom(IDLE_POOL, 'idle'));
+      holdingUntil = now + 2800 + rand01() * 2600;
+    }
+  }, 900);
 
-  function playExpression(i, hold = 2600) {
-    exprIndex = i;
-    applyExpression(i);
+  function playExpression(name, hold = 2600) {
+    applyExpression(name);
     holdingUntil = performance.now() + hold;
   }
 
   /* ---------- BugBot mood: happy on arrival, celebrates on play,
-        dizzy on fast mouse, angry (sticky) when ignored ---------- */
+        dizzy after sustained spin, bored (sticky) when ignored ---------- */
   function setMood(name) { if (orbWrap) orbWrap.dataset.mood = name; }
   setMood('happy');
 
   $('#hero-visual').addEventListener('pointerenter', () => {
-    playExpression(4, 2200);            // curious
-    if (orbWrap && orbWrap.dataset.mood === 'angry') setMood('happy');
+    if (orbWrap && /^(dizzy|waking|reading)$/.test(orbWrap.dataset.mood)) return;
+    playExpression('curious', 2200);    // 走近：好奇
+    scene = 'idle';
   });
   $('#hero-visual').addEventListener('pointerdown', () => {
-    playExpression(Math.random() > 0.5 ? 1 : 15, 2600);  // excited / celebrate
+    if (orbWrap && /^(dizzy|waking)$/.test(orbWrap.dataset.mood)) return;
+    playExpression(Math.random() > 0.5 ? 'excited' : 'proud', 2600);  // excited / proud
     lastInteraction = performance.now();
     setMood('happy');
   });
   window.addEventListener('pointerdown', () => {
     lastInteraction = performance.now();
-    if (orbWrap && orbWrap.dataset.mood === 'angry') {
-      setMood('happy');
-      playExpression(Math.random() > 0.5 ? 1 : 15, 2600);
+    if (orbWrap && orbWrap.dataset.mood === 'bored') {
+      setMood('waking');
+      wakingUntil = performance.now() + WAKING_MS;
+      playExpression('waking', WAKING_MS);   // 唤醒：苏醒表情 → idle
+      scene = 'idle';
     }
   });
   window.addEventListener('scroll', () => {
     lastInteraction = performance.now();
-    if (orbWrap && orbWrap.dataset.mood === 'angry') { setMood('happy'); playExpression(7, 2000); }
+    if (orbWrap && orbWrap.dataset.mood === 'bored') { setMood('happy'); playExpression('surprised', 2000); }
     // scroll down -> BugBot shrinks and docks on the right side
     if (orbWrap) {
       const y = window.scrollY || document.documentElement.scrollTop || 0;
@@ -423,18 +485,48 @@
     }
   }, { passive: true });
 
-  /* idle > 12s -> angry and stay angry */
+  /* 状态机：头晕→甩头→苏醒→idle；太久不理→无聊组(sad/drowsy/bored/scared) */
+  const BORED_POOL = ['sad', 'drowsy', 'bored', 'scared'];
   setInterval(() => {
     if (!orbWrap) return;
-    if (orbWrap.dataset.mood === 'reading') return;       // reading holds focus
-    if (performance.now() < dizzyUntil) return;
-    if (performance.now() - lastInteraction > 12000) {
-      if (orbWrap.dataset.mood !== 'angry') {
-        setMood('angry');
-        playExpression(8, 1e9);
+    const mood = orbWrap.dataset.mood;
+    if (mood === 'reading') return;
+    const now = performance.now();
+
+    // 头晕结束 → shake 甩头（蝴蝶结眼 + 剧烈摆头）→ waking 苏醒 → idle
+    if (mood === 'dizzy' && now >= dizzyUntil) {
+      setMood('shake');
+      shakeUntil = now + SHAKE_MS;
+      playExpression('shake', SHAKE_MS);
+      return;
+    }
+    if (mood === 'shake') {
+      if (now >= shakeUntil) {
+        setMood('waking');
+        wakingUntil = now + WAKING_MS;
+        playExpression('waking', WAKING_MS);
+        scene = 'idle';
       }
-    } else if (orbWrap.dataset.mood === 'dizzy' && performance.now() > dizzyUntil) {
-      setMood(performance.now() - lastInteraction > 12000 ? 'angry' : 'happy');
+      return;
+    }
+    if (mood === 'waking') {
+      if (now >= wakingUntil && now - lastInteraction > 12000) {
+        setMood('bored');
+        playExpression(drawFrom(BORED_POOL, 'bored'), 1e9);
+      } else if (now >= wakingUntil) {
+        setMood('happy');
+        holdingUntil = now + 600;
+      }
+      return;
+    }
+    if (now < dizzyUntil) return;
+
+    // 太久不理 (>12s) → sad/drowsy/bored/scared，保持
+    if (now - lastInteraction > 12000) {
+      if (mood !== 'bored') {
+        setMood('bored');
+        playExpression(drawFrom(BORED_POOL, 'bored'), 1e9);
+      }
     }
   }, 700);
 
@@ -470,7 +562,8 @@
     followY.set(ny * 14 * gazeProximity);       // up to ±14 (eyeball ry 38)
   }, { passive: true });
 
-  /* pointer parked near BugBot -> curious */
+  /* pointer playing near BugBot -> curious / playful / shy */
+  const TEASE_POOL = ['curious', 'playful', 'shy'];
   let hover = { x: -999, y: -999, t: 0 };
   let hoverCurious = false;
   window.addEventListener('pointermove', (e) => {
@@ -483,14 +576,14 @@
     if (!orbWrap || hoverCurious) return;
     const now = performance.now();
     if (now - hover.t < 700) return;                 // must stay still a while
-    if (orbWrap.dataset.mood === 'angry' || orbWrap.dataset.mood === 'dizzy') return;
+    if (/^(bored|dizzy|waking|reading)$/.test(orbWrap.dataset.mood)) return;
     const r = orbWrap.getBoundingClientRect();
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     if (Math.hypot(hover.x - cx, hover.y - cy) > r.width * 0.9) return;
     hoverCurious = true;
     lastInteraction = now;
     setMood('happy');
-    playExpression(4, 1700);                          // curious, pupils already track the pointer
+    playExpression(drawFrom(TEASE_POOL, 'tease'), 1700);  // 逗他：好奇/顽皮/害羞
     // curious blink aimed at the pointer (pupils stay locked on cursor)
     const l0 = openL.target, r0 = openR.target;
     openL.set(0.06); openR.set(0.06);
@@ -582,10 +675,16 @@
     shell.setAttribute('aria-hidden', 'false');
     document.body.classList.add('modal-open');
     burstAt(innerWidth / 2, innerHeight / 2, 55, 0.6);
-    // BugBot reads along: focused expression, hold until modal closes
+    // BugBot reads along: 进入工作态组 reading/working/coding/running/computing/controlling
     if (orbWrap) orbWrap.dataset.mood = 'reading';
-    playExpression(25, 1e9);              // focused: half-open, steady eyes
+    scene = 'reading';
+    spinCharge = 0;
+    playExpression('reading', 2400);
     startReadingBlink();
+    // 阅读时缩小停靠到右下角，浮在弹窗之上但不挡正文
+    const hv = $('#hero-visual');
+    if (hv) hv.style.perspective = 'none';
+    if (orbWrap) orbWrap.dataset.docked = 'true';
   }
 
   function closeModal() {
@@ -594,10 +693,16 @@
     shell.classList.remove('open');
     shell.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('modal-open');
-    // release reading state back to normal behavior
+    // release reading state back to idle
     if (orbWrap) orbWrap.dataset.mood = 'happy';
-    holdingUntil = performance.now() + 700;
+    scene = 'idle';
+    playExpression('waking', WAKING_MS);   // 合上弹窗：苏醒一下回到 idle
     stopReadingBlink();
+    // 恢复 hero-visual 的 perspective 与 dock 状态（未滚动时才还原）
+    const hv = $('#hero-visual');
+    const scrolled = (window.scrollY || document.documentElement.scrollTop || 0) > 260;
+    if (orbWrap) orbWrap.dataset.docked = scrolled ? 'true' : 'false';
+    if (hv && !scrolled) hv.style.perspective = '';
   }
 
   /* reading blink: 5-15s random, gentle single blink */
@@ -634,7 +739,8 @@
       try { tab = window.open('about:blank', '_blank'); } catch (_) {}
 
       if (orbWrap) orbWrap.dataset.mood = 'celebrate';
-      playExpression(15, 3000);                       // celebrate face
+      playExpression('celebrate', 1400);              // 庆祝：happy 弯眼
+      setTimeout(() => playExpression('proud', 1600), 1150);  // 随后得意
 
       const rect = orbWrap ? orbWrap.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
       const ox = rect.left + rect.width / 2;
@@ -855,12 +961,19 @@
     // orb breathing + pointer tilt, or docked fixed on right side
     if (orbWrap) {
       const breathe = Math.sin(t * 1.1) * 6;
-      const wobble = now < dizzyUntil ? Math.sin(t * 16) * 4.5 : 0;
+      // 头晕：轻微晕晃；甩头：大幅度左右甩动并随进度阻尼衰减
+      let wobble = 0, shakeX = 0;
+      if (now < dizzyUntil) wobble = Math.sin(t * 16) * 4.5;
+      else if (orbWrap.dataset.mood === 'shake') {
+        const p = clamp((shakeUntil - now) / SHAKE_MS, 0, 1);   // 1→0
+        wobble = Math.sin(t * 26) * 15 * p;                     // 摆头旋转
+        shakeX = Math.sin(t * 22) * 26 * p;                     // 左右位移
+      }
       if (orbWrap.dataset.docked === 'true') {
         const dockY = Math.sin(t * 1.3) * 5;
-        orbWrap.style.transform = `translate3d(0, ${dockY.toFixed(2)}px, 0) rotate(${wobble.toFixed(2)}deg)`;
+        orbWrap.style.transform = `translate3d(${shakeX.toFixed(2)}px, ${dockY.toFixed(2)}px, 0) rotate(${wobble.toFixed(2)}deg)`;
       } else {
-        orbWrap.style.transform = `translate3d(${orbX.step().toFixed(2)}px, ${(orbY.step() + breathe).toFixed(2)}px, 0) rotate(${(orbX.value * 0.35 + wobble).toFixed(2)}deg)`;
+        orbWrap.style.transform = `translate3d(${(orbX.step() + shakeX).toFixed(2)}px, ${(orbY.step() + breathe).toFixed(2)}px, 0) rotate(${(orbX.value * 0.35 + wobble).toFixed(2)}deg)`;
       }
     }
     // BugBot eyes: blink via eyeball ry, pupil follows pointer, never squashed
