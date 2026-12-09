@@ -345,6 +345,9 @@ body.cursor-ready .cursor-dot { opacity: 1; }
   aspect-ratio: 1;
   display: grid;
   place-items: center;
+  /* 永不拦截点击：互动全部走 window pointermove + 距离判断，
+     停靠右下角时不会盖住 footer 的 GitHub 链接 */
+  pointer-events: none;
   filter: drop-shadow(0 60px 70px rgba(71, 89, 140, 0.16));
   will-change: transform, top, left, right, width;
   /* dock 过渡由 JS 的 FLIP 补间驱动，避免与 CSS width/right 过渡双重动画 */
@@ -381,7 +384,10 @@ body.modal-open .hero-visual {
 .eye-r .pupil-group, .eye-r .eye-look { transform-origin: 262px 170px; }
 .eyeball { transition: none; }
 .eye-rim { fill: none; stroke: rgba(9, 13, 22, 0.25); stroke-width: 1.2; }
-.pupil-white { fill: #ffffff; }
+.pupil-white { fill: #ffffff; transition: opacity 0.12s ease; }
+/* 头晕：双眼紧闭，白点完全消失（GrokBot blocked/confused 闭眼样式） */
+.orb-wrap[data-mood="dizzy"] .pupil-white,
+.orb-wrap[data-mood="shake"] .pupil-white { opacity: 0; }
 
 /* 头晕金星 */
 .dizzy-stars { opacity: 0; transition: opacity 0.35s ease; pointer-events: none; }

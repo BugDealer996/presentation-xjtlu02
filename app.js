@@ -222,7 +222,7 @@
   let lastPointer = { x: pointer.x, y: pointer.y, t: performance.now() };
   let pointerSpeed = 0;
   let spinCharge = 0;                 // 累计移动/旋转时长 (ms)
-  const SPIN_MS = 2000;               // 持续移动/旋转 2 秒即头晕（更易触发）
+  const SPIN_MS = 2000;               // 持续高速甩动 2 秒才头晕（正常浏览不触发）
   let dizzyUntil = 0;                 // 头晕结束时刻
   let shakeUntil = 0;                 // 甩头结束时刻
   let wakingUntil = 0;                // 苏醒结束时刻
@@ -234,11 +234,12 @@
 
   function enterDizzy(now) {
     spinCharge = 0;
+    blink = null;                     // 取消正在进行的眨眼，避免干扰闭眼
     dizzyUntil = now + DIZZY_MS;
     shakeUntil = 0;
     wakingUntil = 0;
     if (orbWrap) orbWrap.dataset.mood = 'dizzy';
-    playExpression('blocked', DIZZY_MS);   // 头晕：皱眉难受（不是金星脸）
+    playExpression('dizzy', DIZZY_MS);     // 头晕：双眼紧闭、白点消失（GrokBot confused 闭眼）
   }
 
   window.addEventListener('pointermove', (e) => {
@@ -253,14 +254,15 @@
     const speed = dist / dt;
     pointerSpeed = lerp(pointerSpeed, speed, 0.4);
 
-    // 持续移动/画圈才「充电」，停下才缓慢放电；累计满 2 秒即头晕。
-    // 阈值放得很低、放电很慢，确保在右下角小 BugBot 上快速晃/画圈也能触发。
+    // 只有「高速甩动」才头晕：速度阈值排除正常移动，必须持续 2 秒。
+    // 正常浏览鼠标 < 300px/s，快速甩动/画圈 > 450px/s，用 0.45px/ms 区分。
+    // 一慢下来就快速放电，避免断断续续的小移动累积成头晕。
     const inDizzyCycle = orbWrap && /^(dizzy|shake|waking)$/.test(orbWrap.dataset.mood);
-    if (dist > 1.2 && !inDizzyCycle) {
+    if (speed > 0.45 && !inDizzyCycle) {
       spinCharge = Math.min(SPIN_MS, spinCharge + dt);
       if (spinCharge >= SPIN_MS) enterDizzy(now);
     } else if (!inDizzyCycle) {
-      spinCharge = Math.max(0, spinCharge - dt * 0.35);   // 停下慢慢消退
+      spinCharge = Math.max(0, spinCharge - dt * 0.9);   // 慢下来快速消退
     }
     markInteraction();
     lastPointer = { x: e.clientX, y: e.clientY, t: now };
@@ -323,6 +325,53 @@
   const tilt = new Spring(0, 0.12, 0.78);
   const eyeShiftY = new Spring(0, 0.12, 0.78);
 
+  /* ---------- GrokBot 眨眼引擎 ----------
+     真实参数（grok-recipes.json）：durations.blink=0.26s，
+     blinkClose=0.0708s，blinkHold=0.0333s，blinkOvershoot=1.06。
+     闭眼有加速度、睁眼过冲 6% 再回弹——「肉感」就来自这个 overshoot。
+     double=true 时 95ms 后再眨一次（GrokBot 常见的双眨）。 */
+  const BLINK_CLOSE = 71, BLINK_HOLD = 33, BLINK_OPEN = 156, BLINK_OVER = 1.06;
+  const BLINK_TOTAL = BLINK_CLOSE + BLINK_HOLD + BLINK_OPEN;
+  const easeOutCubic = (p) => 1 - Math.pow(1 - p, 3);
+  let blink = null;  // { nextStart, baseL, baseR, double, second }
+
+  function startBlink(double = false) {
+    if (blink) return false;
+    blink = {
+      nextStart: performance.now(),
+      baseL: openL.target, baseR: openR.target,
+      double, second: false
+    };
+    return true;
+  }
+
+  // 返回本帧的开合系数 f（0=闭, 1=睁, >1=过冲）；null 表示眨眼结束
+  function stepBlink(now) {
+    if (now < blink.nextStart) return 1;                 // 双眨之间的间隙，眼保持睁开
+    const el = now - blink.nextStart;
+    let f;
+    if (el < BLINK_CLOSE) {
+      const p = el / BLINK_CLOSE;
+      f = 1 - p * p * (3 - 2 * p);                        // 平滑加速闭合
+    } else if (el < BLINK_CLOSE + BLINK_HOLD) {
+      f = 0;                                              // 闭眼停留
+    } else if (el < BLINK_TOTAL) {
+      const p = (el - BLINK_CLOSE - BLINK_HOLD) / BLINK_OPEN;
+      // ease-out + 正弦过冲，峰值约 1.05–1.06 再回落到 1
+      f = easeOutCubic(p) + Math.sin(p * Math.PI) * (BLINK_OVER - 1) * 1.6;
+    } else {
+      if (blink.double && !blink.second) {
+        blink.second = true;
+        blink.nextStart = now + 95;
+        blink.baseL = openL.target; blink.baseR = openR.target;
+        return 1;
+      }
+      blink = null;
+      return null;
+    }
+    return f;
+  }
+
   /* ---------- 53 states: eye-only expressions ----------
      来自 grok-recipes.json 的 53 个真实状态。9 种基础 face
      (neutral/happy/surprised/inspecting/sad/sleepy/squinted/calm/confused)
@@ -343,6 +392,8 @@
     controlling:   [0.55, 0.55, 0,    0,   0.85, 0,   0],
     waiting:       [0.9,  0.9,  0,    1,   1,    0,   1],
     blocked:       [0.3,  0.3,  0,    2,   0.95,-6,   2],
+    /* 头晕：双眼紧闭（GrokBot blocked/confused 闭眼），白点由 CSS 隐藏 */
+    dizzy:         [0.05, 0.05, 0,    0,   1,    0,   0],
     finished:      [0.34, 0.34, 0,   -1,   1.1,  0,  -1],
     failed:        [0.6,  0.6,  0,    4,   0.85, 0,   3],
     sleeping:      [0.14, 0.14, 0,    2,   0.9,  0,   2],
@@ -599,26 +650,15 @@
     lastInteraction = now;
     setMood('happy');
     playExpression(drawFrom(TEASE_POOL, 'tease'), 1700);  // 逗他：好奇/顽皮/害羞
-    // curious blink aimed at the pointer (pupils stay locked on cursor)
-    const l0 = openL.target, r0 = openR.target;
-    openL.set(0.06); openR.set(0.06);
-    setTimeout(() => { openL.set(l0); openR.set(r0); }, 130);
-    setTimeout(() => {
-      if (!hoverCurious) return;
-      openL.set(0.08); openR.set(0.08);
-      setTimeout(() => { openL.set(l0); openR.set(r0); }, 120);
-    }, 620);
+    // curious 双眨：GrokBot 逗弄时的经典双眨，瞳孔仍锁定指针
+    startBlink(true);
   }, 220);
 
   /* natural blinks: 5-15s interval when ignored */
   function scheduleBlink() {
     setTimeout(() => {
       // while reading, the dedicated reading-blink timer handles blinks
-      if (!(document.body.classList.contains('modal-open'))) {
-        const l0 = openL.target, r0 = openR.target;
-        openL.set(0.05); openR.set(0.05);
-        setTimeout(() => { openL.set(l0); openR.set(r0); }, 95 + Math.random() * 65);
-      }
+      if (!(document.body.classList.contains('modal-open'))) startBlink(Math.random() < 0.22);  // 22% 概率双眨
       scheduleBlink();
     }, isIdleTarget());
   }
@@ -728,9 +768,7 @@
     const tick = () => {
       readingBlinkTimer = setTimeout(() => {
         if (!document.body.classList.contains('modal-open')) return;
-        const l0 = openL.target, r0 = openR.target;
-        openL.set(0.06); openR.set(0.06);
-        setTimeout(() => { openL.set(l0); openR.set(r0); }, 120 + Math.random() * 60);
+        startBlink();                                  // 阅读时轻微单眨
         tick();
       }, 5000 + Math.random() * 10000);
     };
@@ -1002,10 +1040,20 @@
         orbWrap.style.transform = `translate3d(${(orbX.step() + shakeX + ax).toFixed(2)}px, ${(orbY.step() + breathe + ay).toFixed(2)}px, 0) rotate(${(orbX.value * 0.35 + wobble).toFixed(2)}deg) scale(${asc.toFixed(3)})`;
       }
     }
-    // BugBot eyes: blink via eyeball ry, pupil follows pointer, never squashed
+    // BugBot eyes: GrokBot 眨眼引擎接管开合；瞳孔只平移、永不被压扁
     {
-      const ol = clamp(openL.step(), 0.04, 1.3);
-      const orr = clamp(openR.step(), 0.04, 1.3);
+      let ol, orr;
+      if (blink) {
+        const f = stepBlink(now);
+        if (f == null) {
+          ol = clamp(openL.step(), 0.04, 1.3); orr = clamp(openR.step(), 0.04, 1.3);
+        } else {
+          ol = clamp(blink.baseL * f, 0.04, 1.4); orr = clamp(blink.baseR * f, 0.04, 1.4);
+          openL.value = ol; openR.value = orr;   // 与 spring 同步，结束时不跳变
+        }
+      } else {
+        ol = clamp(openL.step(), 0.04, 1.3); orr = clamp(openR.step(), 0.04, 1.3);
+      }
       const ryL = OPEN_RY * ol;
       const ryR = OPEN_RY * orr;
       eL.ball.setAttribute('ry', ryL.toFixed(2));
@@ -1022,8 +1070,11 @@
 
       // pointer gaze only when near BugBot; expression gaze takes over when far
       const exprWeight = 1 - gazeProximity;
-      const gx = clamp(gazeX.value, -12, 12) * exprWeight + followX.step();
-      const gy = clamp(gazeY.value, -12, 12) * exprWeight + followY.step();
+      // 细微眼球漂移：GrokBot idle 永不静止的生命感（仅在表情接管时生效）
+      const driftX = (Math.sin(t * 0.83) * 0.5 + Math.sin(t * 1.71) * 0.28) * exprWeight;
+      const driftY = (Math.cos(t * 0.71) * 0.42 + Math.cos(t * 1.33) * 0.22) * exprWeight;
+      const gx = clamp(gazeX.value, -12, 12) * exprWeight + followX.step() + driftX;
+      const gy = clamp(gazeY.value, -12, 12) * exprWeight + followY.step() + driftY;
       const maxX = 15;                                    // eyeball rx 30, iris r 15
       const maxY = Math.max(2, Math.min(ryL, ryR) - 17);   // shrink range when squinting
       const px = clamp(gx, -maxX, maxX);
