@@ -283,13 +283,13 @@
     shade.addColorStop(1, 'rgba(120,140,180,0.20)');
     ctx3d.fillStyle = shade; ctx3d.fillRect(cx - R, cy - R, R * 2, R * 2);
 
-    // 3) 眼睛：GrokBot celebrate 的「向上弯笑眼」——实心拱形，中间高两边低，
-    //    底部中间带一个向上的凹口；作为球面贴图，两只眼在经度 ±0.32，
-    //    随球转到侧面自然收窄、背面(z<=0)被球遮挡。眯眼笑时瞳孔收没 → 不画白瞳。
+    // 3) 眼睛：GrokBot celebrate 的「向上弯笑眼」——饱满圆拱顶 + 窄深尖凹口 + 圆钝脚，
+    //    作为球面贴图，两只眼在经度 ±0.32，随球转到侧面自然收窄、背面(z<=0)被球遮挡。
+    //    眯眼笑时瞳孔收没 → 不画白瞳。
     const lat = -0.20;                       // 眼睛中心偏上（贴近原 SVG cy=170 的位置）
     const lon0 = [ -0.32, 0.32 ];            // 左右眼基础经度（弧度）
-    const eyeRxBase = R * 0.150;             // 笑眼横半径（更接近参考图的饱满比例）
-    const eyeRyBase = R * 0.190;             // 笑眼纵半径（拱高）
+    const eyeRxBase = R * 0.165;             // 笑眼横半径（更接近参考图的饱满比例）
+    const eyeRyBase = R * 0.165;             // 笑眼纵半径（拱高）
     const eyeY = cy + R * Math.sin(lat);
     for (let i = 0; i < 2; i++) {
       const lon = lon0[i] + theta;
@@ -302,19 +302,19 @@
       const rx = Math.max(1.0, eyeRxBase * Math.abs(cosLon));
       const ry = eyeRyBase * (0.76 + 0.24 * z);
       // 黑眼渐变（保持 BugBot 黑眼设定；眯眼笑时瞳孔消失）
-      const eg = ctx3d.createLinearGradient(ex, eyeY - ry * 1.2, ex, eyeY + ry * 0.2);
+      const eg = ctx3d.createLinearGradient(ex, eyeY - ry * 1.2, ex, eyeY + ry * 0.66);
       eg.addColorStop(0, '#2b3449');
       eg.addColorStop(0.55, '#171e2d');
       eg.addColorStop(1, '#090d16');
+      // 左脚 → 左外缘 → 圆拱顶 → 右外缘 → 右脚 → 窄深尖凹口 → 左脚
       ctx3d.beginPath();
-      // 左脚 → 左半拱 → 顶 → 右半拱 → 右脚（圆润饱满的 ∩）
-      ctx3d.moveTo(ex - rx, eyeY + ry * 0.16);
-      ctx3d.bezierCurveTo(ex - rx * 1.00, eyeY - ry * 1.00, ex - rx * 0.46, eyeY - ry * 1.20, ex, eyeY - ry * 1.20);
-      ctx3d.bezierCurveTo(ex + rx * 0.46, eyeY - ry * 1.20, ex + rx * 1.00, eyeY - ry * 1.00, ex + rx, eyeY + ry * 0.16);
-      // 右脚 → 底部凹口（浅凹，向上弯）→ 左脚
-      ctx3d.bezierCurveTo(ex + rx * 0.66, eyeY + ry * 0.44, ex + rx * 0.44, eyeY + ry * 0.30, ex + rx * 0.24, eyeY + ry * 0.00);
-      ctx3d.bezierCurveTo(ex + rx * 0.11, eyeY - ry * 0.18, ex - rx * 0.11, eyeY - ry * 0.18, ex - rx * 0.24, eyeY + ry * 0.00);
-      ctx3d.bezierCurveTo(ex - rx * 0.44, eyeY + ry * 0.30, ex - rx * 0.66, eyeY + ry * 0.44, ex - rx, eyeY + ry * 0.16);
+      ctx3d.moveTo(ex - rx * 0.82, eyeY + ry * 0.58);
+      ctx3d.bezierCurveTo(ex - rx * 1.02, eyeY + ry * 0.50, ex - rx * 1.05, eyeY - ry * 0.30, ex - rx * 0.72, eyeY - ry * 0.78);
+      ctx3d.bezierCurveTo(ex - rx * 0.48, eyeY - ry * 1.18, ex + rx * 0.48, eyeY - ry * 1.18, ex + rx * 0.72, eyeY - ry * 0.78);
+      ctx3d.bezierCurveTo(ex + rx * 1.05, eyeY - ry * 0.30, ex + rx * 1.02, eyeY + ry * 0.50, ex + rx * 0.82, eyeY + ry * 0.58);
+      ctx3d.bezierCurveTo(ex + rx * 0.60, eyeY + ry * 0.66, ex + rx * 0.24, eyeY + ry * 0.60, ex + rx * 0.11, eyeY + ry * 0.24);
+      ctx3d.bezierCurveTo(ex + rx * 0.07, eyeY - ry * 0.40, ex - rx * 0.07, eyeY - ry * 0.40, ex - rx * 0.11, eyeY + ry * 0.24);
+      ctx3d.bezierCurveTo(ex - rx * 0.24, eyeY + ry * 0.60, ex - rx * 0.60, eyeY + ry * 0.66, ex - rx * 0.82, eyeY + ry * 0.58);
       ctx3d.closePath();
       ctx3d.fillStyle = eg; ctx3d.fill();
     }
