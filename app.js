@@ -281,39 +281,108 @@
         blink.set(1);
         scheduleBlink();
       }, 110 + Math.random() * 80);
-    }, 2000 + Math.random() * 3400);
+    }, (performance.now() - lastInteraction > 6000)
+      ? 5000 + Math.random() * 10000
+      : 2000 + Math.random() * 3400);
   }
   scheduleBlink();
 
-  /* ---------- orb moods ---------- */
-  const moodScale = new Spring(1, 0.08, 0.8);
-  const mouth = $('.mouth-fill');
-  const moodMouth = {
-    happy: 'M184 236 Q210 264 236 236 Q210 248 184 236 Z',
-    calm: 'M192 244 Q210 249 228 244 Q210 247 192 244 Z',
-    sad: 'M188 252 Q210 230 232 252 Q210 246 188 252 Z',
-    dizzy: 'M198 244 Q210 258 222 244 Q210 250 198 244 Z'
-  };
-  const moodEyeScale = { happy: 1, calm: 0.94, sad: 0.82, dizzy: 0.38 };
-  let currentMood = 'happy';
-  orbWrap.dataset.mood = 'happy';
+  function scheduleSquint() {
+    setTimeout(() => {
+      blink.set(0.35);
+      setTimeout(() => {
+        blink.set(1);
+        scheduleSquint();
+      }, 620 + Math.random() * 380);
+    }, 5200 + Math.random() * 4200);
+  }
+  scheduleSquint();
 
-  function setMood(next) {
-    if (next === currentMood) return;
-    currentMood = next;
-    orbWrap.dataset.mood = next;
-    if (mouth) mouth.setAttribute('d', moodMouth[next]);
-    moodScale.set(moodEyeScale[next]);
+  /* ---------- 53 eye-only expressions ---------- */
+  const expressionNames = [
+    'excited', 'laughing', 'proud', 'curious', 'playful', 'shy',
+    'surprised', 'suspicious', 'angry', 'confused', 'sad', 'drowsy',
+    'bored', 'scared', 'celebrate', 'approving', 'orbit', 'radar',
+    'progress', 'spinning', 'loading', 'dictating', 'sending', 'receiving',
+    'thinking', 'focused', 'wink', 'sleepy', 'happy', 'neutral',
+    'love', 'heart-eyes', 'dizzy-face', 'frozen', 'side-eye', 'wide-eyed',
+    'squint', 'nervous', 'giggle', 'shocked', 'scanning', 'buffering',
+    'listening', 'speaking', 'waiting', 'success', 'error', 'offline',
+    'sleeping', 'blink-fast', 'curious-2', 'proud-2', 'daydream'
+  ];
+  const eyeL = $('.eye-l');
+  const eyeR = $('.eye-r');
+  const pupilL = $('.eye-l .pupil-group');
+  const pupilR = $('.eye-r .pupil-group');
+  let expressionIndex = 0;
+
+  function applyExpression(i) {
+    const name = expressionNames[i % expressionNames.length];
+    const a = Math.sin(i * 2.399);
+    const b = Math.cos(i * 1.771);
+    const c = Math.sin(i * 0.917);
+    let sx = 0.9 + (a + 1) * 0.13;
+    let sy = 0.7 + (b + 1) * 0.18;
+    let rot = a * 7;
+    let px = c * 7;
+    let py = b * 4;
+    let ps = 0.85 + Math.abs(c) * 0.4;
+
+    if (/wink/.test(name)) { sy = 0.14; }
+    if (['squint', 'suspicious', 'angry'].includes(name)) sy = 0.34;
+    if (['sleepy', 'drowsy', 'bored', 'sleeping', 'offline'].includes(name)) sy = 0.12;
+    if (['surprised', 'wide-eyed', 'shocked', 'scared'].includes(name)) { sx = 1.16; sy = 1.18; ps = 0.72; }
+    if (['sad', 'shy', 'nervous'].includes(name)) { sy = 0.72; py = 4; }
+    if (['love', 'heart-eyes', 'celebrate', 'excited', 'laughing'].includes(name)) { sx = 1.12; sy = 1.08; ps = 1.25; }
+    if (['orbit', 'radar', 'scanning', 'spinning', 'loading', 'buffering'].includes(name)) { px = c * 12; py = b * 9; }
+    if (name === 'side-eye') { px = 9; py = 0; }
+    if (name === 'frozen') { sx = 1; sy = 1; px = 0; py = 0; ps = 0.8; }
+    if (name === 'curious-2') { sy = 0.95; px = -6; }
+    if (name === 'daydream') { sy = 0.55; px = 4; py = -3; }
+
+    const leftSy = name === 'wink' ? sy : sy;
+    const rightSy = name === 'wink' ? 1.05 : sy;
+    if (eyeL) eyeL.style.transform = `translateY(${py.toFixed(1)}px) rotate(${rot.toFixed(1)}deg) scale(${sx.toFixed(2)}, ${leftSy.toFixed(2)})`;
+    if (eyeR) eyeR.style.transform = `translateY(${py.toFixed(1)}px) rotate(${(-rot).toFixed(1)}deg) scale(${sx.toFixed(2)}, ${rightSy.toFixed(2)})`;
+    if (pupilL) pupilL.style.transform = `translate(${px.toFixed(1)}px, ${(py * 0.4).toFixed(1)}px) scale(${ps.toFixed(2)})`;
+    if (pupilR) pupilR.style.transform = `translate(${px.toFixed(1)}px, ${(py * 0.4).toFixed(1)}px) scale(${ps.toFixed(2)})`;
   }
-  function updateMood(now) {
-    const idle = now - lastInteraction;
-    let next;
-    if (now < dizzyUntil) next = 'dizzy';
-    else if (idle < 6500) next = 'happy';
-    else if (idle < 14000) next = 'calm';
-    else next = 'sad';
-    setMood(next);
+  applyExpression(0);
+  setInterval(() => {
+    expressionIndex = (expressionIndex + 1) % expressionNames.length;
+    applyExpression(expressionIndex);
+  }, 2400);
+
+  /* ---------- expression interaction ---------- */
+  let expressionHoldUntil = 0;
+  let lastScrollExpression = 0;
+
+  function playExpression(name) {
+    const index = expressionNames.indexOf(name);
+    if (index < 0) return;
+    expressionIndex = index;
+    applyExpression(index);
+    expressionHoldUntil = performance.now() + 2600;
   }
+
+  $('#hero-visual').addEventListener('pointerenter', () => playExpression('curious'));
+  $('#hero-visual').addEventListener('pointerleave', () => playExpression('neutral'));
+  $('#hero-visual').addEventListener('pointerdown', () => playExpression('laughing'));
+  window.addEventListener('pointerdown', () => playExpression('celebrate'));
+  window.addEventListener('scroll', () => {
+    const now = performance.now();
+    if (now - lastScrollExpression > 1400) {
+      lastScrollExpression = now;
+      playExpression('surprised');
+    }
+  }, { passive: true });
+
+  setInterval(() => {
+    if (performance.now() < expressionHoldUntil) return;
+    const idle = performance.now() - lastInteraction;
+    if (idle > 15000) playExpression('sleepy');
+    else if (idle > 9000) playExpression('thinking');
+  }, 4200);
 
   $('#hero-visual').addEventListener('pointermove', (e) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -544,7 +613,6 @@
   const t0 = performance.now();
   function frame(now) {
     const t = (now - t0) / 1000;
-    updateMood(now);
 
     // cursor
     if (ring && dot) {
@@ -555,11 +623,13 @@
     // orb breathing + pointer tilt
     if (orbWrap) {
       const breathe = Math.sin(t * 1.1) * 6;
-      const wobble = currentMood === 'dizzy' ? Math.sin(t * 16) * 4.5 : 0;
+      const wobble = now < dizzyUntil ? Math.sin(t * 16) * 4.5 : 0;
       orbWrap.style.transform = `translate3d(${orbX.step().toFixed(2)}px, ${(orbY.step() + breathe).toFixed(2)}px, 0) rotate(${(orbX.value * 0.35 + wobble).toFixed(2)}deg)`;
     }
+    const happyEyes = $('.happy-eyes');
+    if (happyEyes) happyEyes.style.transform = `translate(${(eyeX.value * 1.4).toFixed(2)}px, ${(eyeY.value * 0.9).toFixed(2)}px)`;
     if (eyes) {
-      const eyeS = eyeScale.step() * moodScale.step();
+      const eyeS = eyeScale.step();
       const eyeB = blink.step();
       eyes.style.transform = `translate(${(eyeX.step() * 1.6).toFixed(2)}px, ${(eyeY.step() * 1.2).toFixed(2)}px) scale(${eyeS.toFixed(3)}, ${(eyeS * eyeB).toFixed(3)})`;
     }
