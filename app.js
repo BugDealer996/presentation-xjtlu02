@@ -88,6 +88,14 @@
     }
   ];
 
+  const HOWTOS = {
+    "AI Save Resources": { zh: ["在浏览器扩展商店安装后启用插件，打开任意 AI 聊天网站（如 ChatGPT、Claude 等）。","在同一对话里正常提问或上传文件。","当新内容与之前的文本/文件相似度达到 90% 以上时，插件会先弹出确认框，问你是否仍要发送。","点“继续”才会真正发送；点“取消”就拦下这次重复，额度不会被浪费。","所有相似度判断都在浏览器本地完成，不调用任何 API；只比较当前对话，本地历史最多保留 100 条。"], en: ["Install and enable the extension, then open any AI chat site.","Chat or upload files as usual in the same conversation.","When new content is over 90% similar to earlier text/files, the plugin asks for confirmation before sending.","Choose Continue to send, or Cancel to block the duplicate and save credits.","All checks run locally with zero API calls, scoped to the current chat, local history capped at 100."] },
+    "AI Tidy": { zh: ["安装并启用插件后，从网页、PDF 或聊天记录里复制一段文字。","粘贴到 AI 输入框的瞬间，插件自动剥离隐藏标签、重复空行、零宽字符等隐形垃圾。","只保留真正要发给模型干净纯文本，帮你省下 Token。","对 HTML 内容会安全降级为纯文本；已适配多家主流 AI 站点。","插件不保存你的原文，处理完即丢弃。"], en: ["Install and enable the plugin, then copy text from a web page, PDF or chat.","The moment you paste into an AI input, hidden tags, blank lines and zero-width characters are stripped.","Only clean plain text reaches the model, saving tokens.","HTML safely falls back to plain text; works across major AI sites.","Your original text is never stored."] },
+    "FetchXML": { zh: ["安装启用后，在需要记录操作的网站上打开插件侧边栏。","插件会自动捕获你的点击、输入、表单变化和页面导航。","每个动作被规范化后，实时流入侧边栏，并以结构清晰的 XML 呈现。","密码等敏感字段会自动脱敏，不会写进 XML。","可本地优先导出 XML 文件；界面会随系统语言在中英之间切换。"], en: ["Install and enable the plugin, then open its side panel on the site you want to record.","It automatically captures clicks, typing, form changes and navigation.","Each action is normalized and streamed live into the side panel as clean XML.","Sensitive fields like passwords are masked and never written to XML.","Export the XML locally; the UI switches between Chinese and English with your system language."] },
+    "Feed": { zh: ["在电脑浏览器打开 Feed 页面，会生成一张一次性二维码。","用手机扫码，即可选择文件直接传到电脑。","电脑端能实时看到传来的文件，可单独下载或打包下载。单文件最大 1 GB。","电脑互传：输入对方的 6 位收件码即可。","房间约 10 分钟无活动自动回收；关闭页面即销毁，不留痕迹。"], en: ["Open the Feed page on your computer to get a one-time QR code.","Scan it with your phone and pick files to send straight to the computer.","Files appear live on the computer; download individually or as a bundle. Max 1 GB per file.","For computer-to-computer transfers, enter the other side’s 6-digit code.","Rooms expire after ~10 minutes of inactivity and are destroyed when you close the page."] },
+    "DupGuard": { zh: ["安装并启用插件后，正常下载文件，插件会自动记录每次下载的名字和大小。","当再次下载同名同大小的文件时，会先弹出确认框。","点“取消”就阻止这次下载；点“继续”才保存，并沿用原来的下载任务，不会重新请求链接。","只比对文件名和大小，会忽略浏览器自动加的 “(1)” 之类后缀。","下载记录只存在本地，不上传。"], en: ["Install and enable the plugin, then download files as usual; it records each name and size.","When the same name and size is downloaded again, a confirmation pops up.","Cancel blocks the download; Continue saves it and reuses the original task without re-requesting the link.","It compares only name and size, ignoring browser-added suffixes like “(1)”.","Download records stay local and are never uploaded."] },
+  };
+
   /* ---------- bilingual content ---------- */
   const enPlugins = [
     {
@@ -1521,7 +1529,8 @@
       p = p || plugin || plugins[lastToolIndex];
       if (!p) return zh ? WELCOME.zh : WELCOME.en;
       const L = p.en || {};
-      const howto = L.howto || p.howto || [];
+      const hmap = HOWTOS[p.name] || {};
+      const howto = hmap[zh ? 'zh' : 'en'] || L.howto || p.howto || [];
       const features = L.features || p.features || [];
       const isInstall = /install|安装|怎么装|下载|启用|商店/.test(q);
       const isHow = /how|怎么|如何使用|怎么用|用法|步骤|使用/.test(q);
@@ -1549,10 +1558,12 @@
     function typeOut(el, text, done) {
       const chunks = Array.from(text);
       let i = 0;
-      const speed = reduced ? 0 : 16;
+      // 每次 2 字、约 12ms 一帧：保留 streaming 观感，但长答案不再慢到像卡住
+      const speed = reduced ? 0 : 12;
+      const stepN = reduced ? chunks.length : 2;
       function step() {
         if (!chatOpen) { el.textContent = text; done && done(); return; }
-        i += 1;
+        i = Math.min(chunks.length, i + stepN);
         el.textContent = chunks.slice(0, i).join('');
         messagesEl.scrollTop = messagesEl.scrollHeight;
         if (i < chunks.length) setTimeout(step, speed);
@@ -1584,8 +1595,8 @@
       let reply = null;
       const apiReady = CHAT_API && CHAT_API.indexOf('__CHAT') === -1;
       if (!apiReady) {
-        // 本地兜底也留一点思考时间，让 thinking 动画能被看见
-        await new Promise((r) => setTimeout(r, 700 + Math.random() * 500));
+        // 本地兜底留一点思考时间让动画可见，但要短，避免显得卡顿
+        await new Promise((r) => setTimeout(r, 320 + Math.random() * 220));
       }
       if (apiReady) {
         try {
