@@ -339,14 +339,23 @@ body.cursor-ready .cursor-dot { opacity: 1; }
 .eye { will-change: transform; }
 .pupil { fill: #333c4d; opacity: 0.86; }
 .shine { fill: #ffffff; opacity: 0.95; }
-.mouth {
-  fill: none;
+.mouth-fill {
+  fill: #ffffff;
   stroke: #8e9aae;
-  stroke-width: 4;
-  stroke-linecap: round;
+  stroke-width: 3.5;
+  stroke-linejoin: round;
   transition: d 0.6s var(--ease-out);
 }
-.orb-wrap[data-mood="dizzy"] .mouth { stroke: #7e8ba3; }
+.teeth {
+  fill: none;
+  stroke: #aab5c8;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  transition: opacity 0.5s ease;
+}
+.orb-wrap[data-mood="calm"] .teeth,
+.orb-wrap[data-mood="sad"] .teeth { opacity: 0; }
+.orb-wrap[data-mood="dizzy"] .mouth-fill { stroke: #7e8ba3; }
 
 .hero-window {
   position: relative;

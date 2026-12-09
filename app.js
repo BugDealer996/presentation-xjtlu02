@@ -287,12 +287,12 @@
 
   /* ---------- orb moods ---------- */
   const moodScale = new Spring(1, 0.08, 0.8);
-  const mouth = $('.mouth');
+  const mouth = $('.mouth-fill');
   const moodMouth = {
-    happy: 'M188 226 Q210 248 232 226',
-    calm: 'M194 236 Q210 240 226 236',
-    sad: 'M190 244 Q210 226 230 244',
-    dizzy: 'M198 236 Q210 247 222 236'
+    happy: 'M184 236 Q210 264 236 236 Q210 248 184 236 Z',
+    calm: 'M192 244 Q210 249 228 244 Q210 247 192 244 Z',
+    sad: 'M188 252 Q210 230 232 252 Q210 246 188 252 Z',
+    dizzy: 'M198 244 Q210 258 222 244 Q210 250 198 244 Z'
   };
   const moodEyeScale = { happy: 1, calm: 0.94, sad: 0.82, dizzy: 0.38 };
   let currentMood = 'happy';
