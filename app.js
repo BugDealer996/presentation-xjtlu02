@@ -515,13 +515,21 @@
   function setMood(name) { if (orbWrap) orbWrap.dataset.mood = name; }
   setMood('happy');
 
+  /* 高优先级动画序列占用中：头晕→甩头→苏醒、庆祝、阅读。
+     这些序列一旦开始，不能被「好奇/开心/逗弄」等普通交互打断。
+     集中判定，避免每个入口各写一份排除列表而漏掉某个状态。 */
+  function isSequenceLocked() {
+    if (!orbWrap) return false;
+    return /^(dizzy|shake|waking|celebrate|reading|bored)$/.test(orbWrap.dataset.mood);
+  }
+
   $('#hero-visual').addEventListener('pointerenter', () => {
-    if (orbWrap && /^(dizzy|waking|reading)$/.test(orbWrap.dataset.mood)) return;
+    if (isSequenceLocked()) return;
     playExpression('curious', 2200);    // 走近：好奇
     scene = 'idle';
   });
   $('#hero-visual').addEventListener('pointerdown', () => {
-    if (orbWrap && /^(dizzy|waking)$/.test(orbWrap.dataset.mood)) return;
+    if (isSequenceLocked()) return;
     playExpression(Math.random() > 0.5 ? 'excited' : 'proud', 2600);  // excited / proud
     lastInteraction = performance.now();
     setMood('happy');
@@ -654,7 +662,7 @@
     if (!orbWrap || hoverCurious) return;
     const now = performance.now();
     if (now - hover.t < 700) return;                 // must stay still a while
-    if (/^(bored|dizzy|waking|reading)$/.test(orbWrap.dataset.mood)) return;
+    if (isSequenceLocked()) return;                  // 序列动画进行中，禁止插入逗弄
     const r = orbWrap.getBoundingClientRect();
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     if (Math.hypot(hover.x - cx, hover.y - cy) > r.width * 0.9) return;
@@ -763,8 +771,9 @@
     shell.classList.remove('open');
     shell.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('modal-open');
-    // release reading state back to idle
-    if (orbWrap) orbWrap.dataset.mood = 'happy';
+    // release reading state back to idle（苏醒：mood 与表情保持一致）
+    if (orbWrap) orbWrap.dataset.mood = 'waking';
+    wakingUntil = performance.now() + WAKING_MS;
     scene = 'idle';
     playExpression('waking', WAKING_MS);   // 合上弹窗：苏醒一下回到 idle
     stopReadingBlink();
