@@ -801,28 +801,35 @@
       const href = ghLink.href;
       if (reduced) { window.open(href, '_blank', 'noopener'); return; }
 
-      // open the tab within the user gesture (avoids popup blockers),
-      // but keep it blank until the celebration finishes
-      let tab = null;
-      try { tab = window.open('about:blank', '_blank'); } catch (_) {}
-
-      if (orbWrap) orbWrap.dataset.mood = 'celebrate';
-      playExpression('celebrate', 1150);              // 庆祝：happy 弯眼
-      setTimeout(() => playExpression('proud', 800), 1000);    // 得意
-      setTimeout(() => playExpression('finished', 700), 1750); // 完成：GrokBot finished 收尾
+      // 关键修复：不再预先打开 about:blank。那样会让新标签抢走焦点，
+      // 当前页变后台后 rAF 被浏览器暂停 —— 彩带与庆祝动画根本放不出来。
+      // 改为：当前页保持前台，完整播放「彩带 + 庆祝」，播完再跳转。
 
       const rect = orbWrap ? orbWrap.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
       const ox = rect.left + rect.width / 2;
       const oy = rect.top + rect.height / 2 + 20;
-      shootConfetti(ox, oy);
-      setTimeout(() => shootConfetti(ox - 70, oy + 30), 220);
-      setTimeout(() => shootConfetti(ox + 70, oy + 30), 420);
-      setTimeout(() => { if (orbWrap) orbWrap.dataset.mood = 'happy'; }, 1900);
 
+      if (orbWrap) orbWrap.dataset.mood = 'celebrate';
+      // 全程以 celebrate（happy 弯眼笑，见 GrokBot 参考图）为主，穿插得意与收尾
+      playExpression('celebrate', 3400);
+      setTimeout(() => playExpression('proud', 650), 1300);
+      setTimeout(() => playExpression('celebrate', 800), 1950);
+      setTimeout(() => playExpression('finished', 700), 2750);
+
+      // 多波彩带铺满整个庆祝过程，让特效明显「停留」而不是一闪而过
+      shootConfetti(ox, oy);
+      setTimeout(() => shootConfetti(ox - 85, oy + 30), 260);
+      setTimeout(() => shootConfetti(ox + 85, oy + 30), 520);
+      setTimeout(() => shootConfetti(ox, oy - 25), 950);
+
+      // 彩带播完后再跳转（新标签页，演讲主页面保留）
+      // 3.5s 仍在 Chrome 的 transient user activation 窗口内，不会被弹窗拦截；
+      // 万一被拦截则回退到本窗口跳转，保证一定能到 GitHub。
       setTimeout(() => {
-        if (tab && !tab.closed) { try { tab.location.href = href; } catch (_) { tab = null; } }
-        if (!tab) window.open(href, '_blank', 'noopener');
-      }, 1900);
+        const tab = window.open(href, '_blank');
+        if (!tab) window.location.href = href;
+        if (orbWrap) orbWrap.dataset.mood = 'happy';
+      }, 3500);
     });
   }
 
@@ -1040,8 +1047,8 @@
         vy: Math.sin(angle) * speed,
         size: rand(7, 14),
         alpha: 1,
-        life: rand(180, 280),
-        maxLife: 280,
+        life: rand(280, 340),
+        maxLife: 340,
         ambient: false,
         confetti: true,
         color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
@@ -1051,7 +1058,7 @@
         swayV: rand(0.05, 0.12)
       });
     }
-    if (particles.length > 800) particles.splice(0, particles.length - 800);
+    if (particles.length > 1100) particles.splice(0, particles.length - 1100);
   }
 
   function stepParticles() {
@@ -1059,7 +1066,7 @@
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       // gravity + air drag: a real projectile arc
-      p.vy += p.confetti ? 0.12 : 0.028;
+      p.vy += p.confetti ? 0.075 : 0.028;
       p.vx *= p.confetti ? 0.99 : 0.988;
       p.vy *= p.confetti ? 0.995 : 0.988;
       if (p.confetti) {
