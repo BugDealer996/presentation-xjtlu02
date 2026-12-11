@@ -1563,7 +1563,7 @@
       en: ['How to use?', 'How to install?', 'What features?', 'Best for what?']
     };
     const FOCUS_LABEL = {
-      zh: '正在聊：', en: 'Talking about: '
+      zh: '问问 BugBot ↗', en: 'Ask BugBot ↗'
     };
     const THINK_TEXT = { zh: '让我想想…', en: 'Let me think…' };
     const TYPE_TEXT  = { zh: '正在回答…', en: 'Replying…' };
@@ -1607,8 +1607,7 @@
     }
 
     function updateFocus() {
-      const p = currentPlugin();
-      focusEl.textContent = p ? FOCUS_LABEL[lang] + p.name : '';
+      focusEl.textContent = FOCUS_LABEL[lang];
     }
 
     function renderQuick() {
